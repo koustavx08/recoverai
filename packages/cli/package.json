@@ -1,33 +1,61 @@
 {
-  "name": "@recoverai/cli",
+  "name": "recoverai",
   "version": "0.1.0",
-  "private": true,
-  "description": "RecoverAI developer-facing CLI",
+  "description": "AI-assisted revenue recovery for failed and abandoned payments — CLI",
+  "keywords": [
+    "payments",
+    "revenue-recovery",
+    "failed-payments",
+    "dunning",
+    "razorpay",
+    "ai-agents",
+    "cli"
+  ],
+  "license": "MIT",
+  "author": "koustavx08",
+  "homepage": "https://github.com/koustavx08/recoverai#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/koustavx08/recoverai.git",
+    "directory": "packages/cli"
+  },
+  "bugs": "https://github.com/koustavx08/recoverai/issues",
   "type": "module",
   "bin": {
-    "recoverai": "./dist/index.js"
+    "recoverai": "bin/recoverai.js"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "files": [
+    "bin",
+    "bundle"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bundle": "node scripts/bundle.mjs",
+    "prepack": "node scripts/bundle.mjs",
     "dev": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "clean": "rimraf dist"
+    "clean": "rimraf dist bundle"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "bcryptjs": "^3.0.3",
+    "commander": "^13.1.0",
+    "nodemailer": "^10.0.10",
+    "zod": "^3.24.1",
+    "zod-to-json-schema": "^3.23.5"
+  },
+  "devDependencies": {
     "@recoverai/agents": "workspace:*",
     "@recoverai/analysis": "workspace:*",
     "@recoverai/config": "workspace:*",
     "@recoverai/core": "workspace:*",
     "@recoverai/database": "workspace:*",
     "@recoverai/integrations": "workspace:*",
-    "bcryptjs": "^3.0.3",
-    "commander": "^13.1.0",
-    "zod": "^3.24.1"
-  },
-  "devDependencies": {
     "@types/node": "^22.10.5",
+    "esbuild": "^0.28.2",
     "rimraf": "^6.0.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"

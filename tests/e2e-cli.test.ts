@@ -8,7 +8,7 @@
  * it, behave correctly end to end?
  *
  * Requires `packages/cli/dist/index.js` to exist (`pnpm build`, or
- * `pnpm --filter @recoverai/cli build`). CI always builds before testing
+ * `pnpm --filter recoverai build`). CI always builds before testing
  * (see .github/workflows/ci.yml), so this runs for real there. Locally,
  * tests here skip gracefully — not fail — if the CLI hasn't been built
  * yet. See docs/e2e-testing.md for how to run this deliberately.

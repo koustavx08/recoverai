@@ -15,6 +15,7 @@ import {
   userCommand,
 } from "./commands/index.js";
 import { CliValidationError } from "./utils/index.js";
+import { DatabaseConfigError } from "./services/runtime.js";
 
 const CLI_VERSION = "0.1.0";
 
@@ -57,7 +58,7 @@ async function main(): Promise<void> {
   try {
     await program.parseAsync(process.argv);
   } catch (error) {
-    if (error instanceof CliValidationError) {
+    if (error instanceof CliValidationError || error instanceof DatabaseConfigError) {
       console.error(error.message);
       process.exitCode = 1;
       return;

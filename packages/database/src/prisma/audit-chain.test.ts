@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { brand, type AuditEvent } from "@recoverai/core";
 import { PrismaAuditEventRepository } from "./audit-event-repository.js";
-import { verifyAuditChain } from "./audit-chain.js";
+import { verifyAuditChain } from "./audit-chain-prisma.js";
 
 // Tampering happens on a throwaway database built from the real migrations —
 // never dev.db, which other test files write to concurrently.

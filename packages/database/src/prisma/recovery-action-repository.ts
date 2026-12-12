@@ -12,7 +12,7 @@ import type {
 import type { RecoveryAction as RecoveryActionRow, PrismaClient } from "@prisma/client";
 import { decodeMetadata, encodeMetadata } from "./mappers.js";
 
-function toDomain(row: RecoveryActionRow): RecoveryAction {
+export function recoveryActionFromRow(row: RecoveryActionRow): RecoveryAction {
   return {
     id: brand<string, "RecoveryActionId">(row.id),
     transactionId: brand<string, "TransactionId">(row.transactionId),
@@ -30,12 +30,12 @@ export class PrismaRecoveryActionRepository implements RecoveryActionRepository 
 
   async findById(id: RecoveryActionId): Promise<RecoveryAction | null> {
     const row = await this.client.recoveryAction.findUnique({ where: { id } });
-    return row ? toDomain(row) : null;
+    return row ? recoveryActionFromRow(row) : null;
   }
 
   async findByTransaction(transactionId: TransactionId): Promise<readonly RecoveryAction[]> {
     const rows = await this.client.recoveryAction.findMany({ where: { transactionId } });
-    return rows.map(toDomain);
+    return rows.map(recoveryActionFromRow);
   }
 
   async save(action: RecoveryAction): Promise<void> {

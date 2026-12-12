@@ -56,10 +56,12 @@ describe("runInit", () => {
     expect(written).toBe(ENV_EXAMPLE);
   });
 
-  it("errors when .env.example is missing", async () => {
+  it("still sets up the database when .env.example is missing (npm install)", async () => {
     await rm(join(projectDir, ".env.example"));
     const result = await runInit({ force: false }, noopLogger);
-    expect(result.status).toBe("error");
+    expect(result).toMatchObject({ status: "ok" });
+    if (result.status !== "ok") throw new Error("unreachable");
+    expect(result.message).toContain("Database ready at");
   });
 
   it("errors on a malformed .env.example line", async () => {

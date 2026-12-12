@@ -4,7 +4,7 @@ import type { AuditEvent, ISODateString, Logger } from "@recoverai/core";
 import { brand } from "@recoverai/core";
 import { ingestFile, type NormalizedTransaction } from "@recoverai/analysis";
 import { BatchRecoveryPipeline, RecoveryPipeline, type PipelineResult } from "@recoverai/agents";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import {
   DEFAULT_PIPELINE_FILE,
   buildPipelineAgents,
@@ -71,7 +71,7 @@ export async function runPipeline(options: PipelineRunOptions, logger: Logger): 
 
   const filePath = options.file ?? DEFAULT_PIPELINE_FILE;
   const provider = resolveAIProvider();
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   let transactions: readonly NormalizedTransaction[];
   try {

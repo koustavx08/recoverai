@@ -54,3 +54,14 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # The npm package: bundle the CLI and run it the way an installed copy
+      # runs (fresh home directory, no repo data or dev.db).
+      - name: Bundle and smoke-test the CLI package
+        run: |
+          pnpm --filter recoverai bundle
+          export HOME="$(mktemp -d)"
+          cd "$(mktemp -d)"
+          env -u DATABASE_URL node "$GITHUB_WORKSPACE/packages/cli/bin/recoverai.js" init
+          env -u DATABASE_URL node "$GITHUB_WORKSPACE/packages/cli/bin/recoverai.js" pipeline run --transaction txn_00002 --json > /dev/null
+          env -u DATABASE_URL node "$GITHUB_WORKSPACE/packages/cli/bin/recoverai.js" audit verify

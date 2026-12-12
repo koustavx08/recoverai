@@ -7,3 +7,4 @@ export * from "./recovery-action-repository.js";
 export * from "./audit-event-repository.js";
 export * from "./user-repository.js";
 export * from "./audit-chain.js";
+export * from "./audit-chain-prisma.js";

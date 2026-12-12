@@ -30,6 +30,8 @@ data/generated/*
 # SQLite dev database (packages/database) — schema lives in prisma/migrations, not the file itself
 packages/database/prisma/dev.db
 packages/database/prisma/dev.db-journal
+packages/database/prisma/dev.db-wal
+packages/database/prisma/dev.db-shm
 
 # Local tooling
 .claude/

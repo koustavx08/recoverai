@@ -1,11 +1,11 @@
 import { z } from "zod";
 import type { Logger } from "@recoverai/core";
 import { analyzeTransactions, ingestFile } from "@recoverai/analysis";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase, resolveDataFile } from "./runtime.js";
 import { errorResult, type CommandResult } from "./types.js";
 
 /** Used when no --file is given — the canonical, always-available fixture dataset. */
-export const DEFAULT_ANALYZE_FILE = "data/samples/transactions.json";
+export const DEFAULT_ANALYZE_FILE = resolveDataFile("samples/transactions.json");
 
 export const analyzeOptionsSchema = z.object({
   file: z.string().optional(),
@@ -27,7 +27,7 @@ export async function runAnalyze(
   const filePath = options.file ?? DEFAULT_ANALYZE_FILE;
   logger.log("debug", "analyze service invoked", { file: filePath, json: options.json });
 
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   let transactions;
   try {

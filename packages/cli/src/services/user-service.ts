@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { brand, type AuditEventType, type User } from "@recoverai/core";
-import { createPrismaDatabase, type Database } from "@recoverai/database";
+import type { Database } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import { errorResult, type CommandResult } from "./types.js";
 
 export const userAddOptionsSchema = z.object({
@@ -39,7 +40,7 @@ async function audit(
 
 /** `recoverai user add`: provisions a dashboard login scoped to one merchant. */
 export async function runUserAdd(options: UserAddOptions): Promise<CommandResult> {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   if (await db.users.findByEmail(options.email)) {
     return errorResult(
       "user",
@@ -71,7 +72,7 @@ export async function runUserAdd(options: UserAddOptions): Promise<CommandResult
 export async function runUserResetPassword(
   options: UserResetOptions,
 ): Promise<CommandResult> {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   const existing = await db.users.findByEmail(options.email);
   if (!existing) return errorResult("user", `No user with email "${options.email}".`);
 

@@ -1,6 +1,4 @@
 import { createHash } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
-import { getPrismaClient } from "./client.js";
 
 /** prevHash of the first chained event. */
 export const AUDIT_CHAIN_GENESIS = "genesis";
@@ -51,20 +49,23 @@ export interface AuditChainReport {
   readonly reason?: string;
 }
 
-/**
- * Walks the chain in `seq` order and recomputes every hash. Detects an
- * edited event (hash mismatch), a deleted or reordered one (seq gap /
- * prevHash mismatch), and an inserted one. Read-only.
- */
-export async function verifyAuditChain(
-  client: PrismaClient = getPrismaClient(),
-): Promise<AuditChainReport> {
-  const rows = await client.auditEvent.findMany({
-    where: { seq: { not: null } },
-    orderBy: { seq: "asc" },
-  });
-  const legacyUnchained = await client.auditEvent.count({ where: { seq: null } });
+/** A stored chained event: its content plus its chain position. */
+export interface AuditChainRow extends AuditChainContent {
+  readonly seq: number | null;
+  readonly prevHash: string | null;
+  readonly hash: string | null;
+}
 
+/**
+ * Walks chained rows (already in `seq` order) and recomputes every hash.
+ * Detects an edited event (hash mismatch), a deleted or reordered one
+ * (seq gap / prevHash mismatch), and an inserted one. Storage-agnostic —
+ * see `verifyAuditChain` (Prisma) and the SQLite database's `verifyAuditChain`.
+ */
+export function verifyAuditChainRows(
+  rows: readonly AuditChainRow[],
+  legacyUnchained: number,
+): AuditChainReport {
   let prevHash = AUDIT_CHAIN_GENESIS;
   for (const [index, row] of rows.entries()) {
     const seq = row.seq as number;
@@ -84,7 +85,6 @@ export async function verifyAuditChain(
       return broken("hash mismatch — event content was edited");
     prevHash = row.hash;
   }
-
   return {
     verified: true,
     checked: rows.length,

@@ -15,7 +15,7 @@ import type {
 import type { PaymentAttempt as PaymentAttemptRow, Transaction as TransactionRow, PrismaClient } from "@prisma/client";
 import { decodeMetadata, encodeMetadata } from "./mappers.js";
 
-type TransactionWithAttempts = TransactionRow & { attempts: PaymentAttemptRow[] };
+export type TransactionWithAttempts = TransactionRow & { attempts: PaymentAttemptRow[] };
 
 function toDomainAttempt(row: PaymentAttemptRow): PaymentAttempt {
   return {
@@ -29,7 +29,7 @@ function toDomainAttempt(row: PaymentAttemptRow): PaymentAttempt {
   };
 }
 
-function toDomainTransaction(row: TransactionWithAttempts): Transaction {
+export function transactionFromRow(row: TransactionWithAttempts): Transaction {
   return {
     id: brand<string, "TransactionId">(row.id) as TransactionId,
     merchantId: brand<string, "MerchantId">(row.merchantId) as MerchantId,
@@ -54,7 +54,7 @@ export class PrismaTransactionRepository implements TransactionRepository {
       where: { id },
       include: { attempts: true },
     });
-    return row ? toDomainTransaction(row) : null;
+    return row ? transactionFromRow(row) : null;
   }
 
   async findByMerchant(merchantId: MerchantId): Promise<readonly Transaction[]> {
@@ -62,12 +62,12 @@ export class PrismaTransactionRepository implements TransactionRepository {
       where: { merchantId },
       include: { attempts: true },
     });
-    return rows.map(toDomainTransaction);
+    return rows.map(transactionFromRow);
   }
 
   async findAll(): Promise<readonly Transaction[]> {
     const rows = await this.client.transaction.findMany({ include: { attempts: true } });
-    return rows.map(toDomainTransaction);
+    return rows.map(transactionFromRow);
   }
 
   async save(transaction: Transaction): Promise<void> {

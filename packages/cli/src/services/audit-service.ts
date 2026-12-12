@@ -1,9 +1,9 @@
-import { verifyAuditChain } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import { errorResult, type CommandResult } from "./types.js";
 
 /** `recoverai audit verify`: recomputes the audit log's hash chain. */
 export async function runAuditVerify(): Promise<CommandResult> {
-  const report = await verifyAuditChain();
+  const report = openDatabase().verifyAuditChain();
   const legacy =
     report.legacyUnchained > 0
       ? ` ${report.legacyUnchained} older event(s) predate the chain and are not covered.`

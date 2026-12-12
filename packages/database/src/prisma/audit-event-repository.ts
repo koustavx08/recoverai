@@ -22,7 +22,7 @@ const MAX_APPEND_ATTEMPTS = 8;
  */
 const appendQueues = new WeakMap<PrismaClient, Promise<unknown>>();
 
-function toDomain(row: AuditEventRow): AuditEvent {
+export function auditEventFromRow(row: AuditEventRow): AuditEvent {
   return {
     id: brand<string, "AuditEventId">(row.id),
     type: row.type as AuditEventType,
@@ -52,7 +52,7 @@ export class PrismaAuditEventRepository implements AuditEventRepository {
       where: { merchantId },
       orderBy: { occurredAt: "asc" },
     });
-    return rows.map(toDomain);
+    return rows.map(auditEventFromRow);
   }
 
   /**

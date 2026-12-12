@@ -2,7 +2,8 @@
 
 [![CI](https://github.com/koustavx08/recoverai/actions/workflows/ci.yml/badge.svg)](https://github.com/koustavx08/recoverai/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-![Node](https://img.shields.io/badge/node-%E2%89%A520-339933)
+[![npm](https://img.shields.io/npm/v/recoverai)](https://www.npmjs.com/package/recoverai)
+![Node](https://img.shields.io/badge/node-%E2%89%A522.13-339933)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6)
 
 **AI-assisted revenue recovery for merchants.** RecoverAI takes failed and
@@ -11,8 +12,8 @@ failed, picks a bounded recovery action, executes it (simulated by default,
 real on request), and verifies the result — with every decision explained
 and every step written to a tamper-evident audit log.
 
-It ships as a CLI and a Next.js merchant dashboard on top of a TypeScript
-monorepo.
+It ships as a CLI (`npx recoverai`) and a Next.js merchant dashboard on top
+of a TypeScript monorepo.
 
 ---
 
@@ -103,7 +104,18 @@ produced by the real pipeline (also shown, narrated, on the dashboard's
 
 ## Quick start
 
-Requires Node.js 20+ and [pnpm](https://pnpm.io). No external database,
+### Just the CLI
+
+```bash
+npx recoverai init       # creates ~/.recoverai/recoverai.db
+npx recoverai analyze    # runs against a bundled sample dataset
+```
+
+Requires Node.js 22.13+. See the [npm package README](./packages/cli/README.md).
+
+### The whole project
+
+Requires Node.js 22.13+ and [pnpm](https://pnpm.io). No external database,
 API key or payment account is needed — SQLite and the simulator are the
 defaults.
 
@@ -112,7 +124,7 @@ git clone https://github.com/koustavx08/recoverai.git
 cd recoverai
 pnpm install
 echo 'DATABASE_URL="file:./dev.db"' > packages/database/.env   # for the Prisma CLI
-pnpm db:generate && pnpm db:migrate:deploy   # creates packages/database/prisma/dev.db
+pnpm db:generate && pnpm db:migrate:deploy   # creates packages/database/prisma/dev.db (the dashboard's database)
 pnpm build
 ```
 
@@ -206,10 +218,16 @@ packages/cli           `recoverai` CLI (Commander + Zod)
 packages/agents        the six stages, RecoveryPipeline, batch orchestration
 packages/analysis      ingestion, failure classification, risk scoring (no AI)
 packages/integrations  simulator, Razorpay, SMTP, Twilio and Anthropic providers
-packages/database      repositories: in-memory and SQLite (Prisma)
+packages/database      repositories: in-memory, SQLite via Prisma (dashboard), SQLite via node:sqlite (CLI)
 packages/config        environment config, validated with Zod
 packages/core          domain types and ports — depends on nothing else
 ```
+
+The CLI and the dashboard share one SQLite file: the CLI uses Node's
+built-in `node:sqlite` (so the npm package needs no Prisma engine) and
+applies the same migrations, recorded the way Prisma records them. Inside
+the repo that file is `packages/database/prisma/dev.db`; an npm install
+uses `~/.recoverai/recoverai.db`; `DATABASE_URL=file:…` overrides both.
 
 `packages/core` has no dependency on any framework, database or vendor
 SDK; every other package depends inward on it. Agents depend on provider
@@ -237,7 +255,7 @@ The dashboard reads its own `apps/web/.env.local`.
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Live payment links |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Live recovery emails (all five or none) |
 | `DEMO_USER_PASSWORD` | Optional: changes the demo password; needed to seed demo logins in production |
-| `DEBUG=1` | CLI: print full stack traces |
+| `DEBUG=1` | CLI: print pipeline logs and full stack traces |
 
 Configuration is validated at startup; invalid or missing production
 settings fail loudly with every problem listed.
@@ -250,7 +268,11 @@ pnpm test:e2e                              # builds, then drives the real CLI bi
 pnpm evaluate:pipeline                     # also: evaluate:diagnosis / :strategy / :recovery
 pnpm generate:data -- --count 10000 --seed 42   # larger synthetic dataset
 pnpm db:studio                             # browse the SQLite database
+pnpm --filter recoverai bundle             # build the publishable CLI into packages/cli/bundle
 ```
+
+Publishing the CLI: `cd packages/cli && pnpm publish` (the `prepack` step
+bundles it; `pnpm` rewrites the workspace dev-dependency versions).
 
 The evaluation scripts score each stage against synthetic ground-truth
 cases in `data/evaluation/`.

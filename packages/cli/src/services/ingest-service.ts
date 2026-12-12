@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Logger } from "@recoverai/core";
 import { ingestFile } from "@recoverai/analysis";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import { errorResult, type CommandResult } from "./types.js";
 
 export const ingestOptionsSchema = z.object({
@@ -27,7 +27,7 @@ export async function runIngest(
     format: options.format,
   });
 
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   try {
     const { summary } = await ingestFile({

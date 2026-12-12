@@ -22,7 +22,7 @@ import {
   type RecoveryExecutionRequest,
 } from "@recoverai/agents";
 import { RecoveryExecutionSimulator } from "@recoverai/integrations";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import {
   DEFAULT_PIPELINE_FILE,
   buildDiagnosisContext,
@@ -61,7 +61,7 @@ function requireTransaction(stage: string, options: AgentOptions): string | null
 
 /** Ingest + classify + risk-score one transaction — the shared prerequisite for detection and prioritization, which sit upstream of diagnosis and don't need it. */
 async function buildRiskContext(transactionId: string, filePath: string) {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   const { transactions } = await ingestFile({ filePath, repository: db.transactions });
 
   const transaction = transactions.find((t) => t.id === transactionId);
@@ -312,7 +312,7 @@ async function runRecoveryExecution(options: AgentOptions, logger: Logger, stage
   });
   const executionOutcome = await recoveryAgent.executeRecovery(request, { logger });
 
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   await db.auditEvents.append(
     buildRecoveryExecutionAuditEvent(transaction, recoveryAgent.id, executionOutcome),
   );

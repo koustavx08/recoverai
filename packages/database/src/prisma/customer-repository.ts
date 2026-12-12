@@ -3,7 +3,7 @@ import type { Customer, CustomerId, CustomerRepository, ISODateString } from "@r
 import type { Customer as CustomerRow, PrismaClient } from "@prisma/client";
 import { decodeMetadata, encodeMetadata } from "./mappers.js";
 
-function toDomain(row: CustomerRow): Customer {
+export function customerFromRow(row: CustomerRow): Customer {
   return {
     id: brand<string, "CustomerId">(row.id),
     merchantId: brand<string, "MerchantId">(row.merchantId),
@@ -20,7 +20,7 @@ export class PrismaCustomerRepository implements CustomerRepository {
 
   async findById(id: CustomerId): Promise<Customer | null> {
     const row = await this.client.customer.findUnique({ where: { id } });
-    return row ? toDomain(row) : null;
+    return row ? customerFromRow(row) : null;
   }
 
   async save(customer: Customer): Promise<void> {

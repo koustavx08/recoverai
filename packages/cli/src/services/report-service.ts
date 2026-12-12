@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Logger, Money, RecoveryAction } from "@recoverai/core";
 import { ingestFile, type NormalizedTransaction } from "@recoverai/analysis";
 import { BatchRecoveryPipeline, RecoveryPipeline } from "@recoverai/agents";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import {
   DEFAULT_PIPELINE_FILE,
   buildPipelineAgents,
@@ -65,7 +65,7 @@ export async function runReport(options: ReportOptions, logger: Logger): Promise
 
   const filePath = options.file ?? DEFAULT_PIPELINE_FILE;
   const provider = resolveAIProvider();
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   let transactions: readonly NormalizedTransaction[];
   try {

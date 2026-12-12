@@ -9,6 +9,7 @@ export default [
       "**/node_modules/**",
       "**/dist/**",
       "**/build/**",
+      "**/bundle/**",
       "**/.next/**",
       "**/coverage/**",
       "data/generated/**",

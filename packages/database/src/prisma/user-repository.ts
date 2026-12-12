@@ -2,7 +2,7 @@ import { brand } from "@recoverai/core";
 import type { ISODateString, User, UserId, UserRepository } from "@recoverai/core";
 import type { User as UserRow, PrismaClient } from "@prisma/client";
 
-function toDomain(row: UserRow): User {
+export function userFromRow(row: UserRow): User {
   return {
     id: brand<string, "UserId">(row.id),
     email: row.email,
@@ -19,12 +19,12 @@ export class PrismaUserRepository implements UserRepository {
 
   async findById(id: UserId): Promise<User | null> {
     const row = await this.client.user.findUnique({ where: { id } });
-    return row ? toDomain(row) : null;
+    return row ? userFromRow(row) : null;
   }
 
   async findByEmail(email: string): Promise<User | null> {
     const row = await this.client.user.findUnique({ where: { email } });
-    return row ? toDomain(row) : null;
+    return row ? userFromRow(row) : null;
   }
 
   async save(user: User): Promise<void> {

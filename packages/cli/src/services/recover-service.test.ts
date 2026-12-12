@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { brand, type Logger, type RecoveryAction, type RecoveryResult } from "@recoverai/core";
 import type { RecoveryActionProvider } from "@recoverai/integrations";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import { recoverOptionsSchema, runApprove, runCheck, runRecover } from "./recover-service.js";
 
 const noopLogger: Logger = { log: () => {} };
@@ -156,7 +156,7 @@ describe("live recovery, approval and check", () => {
     if (paid.status !== "ok") throw new Error(`unexpected ${paid.status}`);
     expect(paid.message).toMatch(/Recovered/);
 
-    const stored = await createPrismaDatabase().recoveryActions.findById(brand(actionId));
+    const stored = await openDatabase().recoveryActions.findById(brand(actionId));
     expect(stored?.status).toBe("succeeded");
     expect(stored?.metadata?.recoveredAmount).toBe(1_000);
   });

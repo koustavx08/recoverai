@@ -25,11 +25,11 @@ import {
 } from "@recoverai/agents";
 import { AnthropicProvider, RecoveryExecutionSimulator, type AIModelProvider } from "@recoverai/integrations";
 import { loadConfig } from "@recoverai/config";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase, resolveDataFile } from "./runtime.js";
 import { errorResult, type CommandResult, type CommandName } from "./types.js";
 
 /** Used when no --file is given — the canonical, always-available fixture dataset, shared by every stage-based command (`agent`, `recover`). */
-export const DEFAULT_PIPELINE_FILE = "data/samples/transactions.json";
+export const DEFAULT_PIPELINE_FILE = resolveDataFile("samples/transactions.json");
 
 export function resolveAIProvider(): AIModelProvider | null {
   const config = loadConfig();
@@ -146,7 +146,7 @@ export async function buildDiagnosisContext(
   logger: Logger,
   command: CommandName,
 ): Promise<DiagnosisContext | CommandResult> {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   let transactions: readonly NormalizedTransaction[];
   try {
@@ -238,7 +238,7 @@ export async function buildStrategyContext(
     hasSucceededWithAlternateMethod: hasAlternateMethodHistory,
   };
 
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   const strategyAgent = new GroundedStrategyAgent({ provider });
   const strategyOutcome = await strategyAgent.selectStrategy(strategyInput, { logger });
   await db.auditEvents.append(buildStrategyAuditEvent(transaction, strategyAgent.id, strategyOutcome));

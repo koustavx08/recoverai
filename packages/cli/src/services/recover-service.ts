@@ -25,7 +25,7 @@ import {
   type RecoveryVerificationOutcome,
 } from "@recoverai/agents";
 import { RecoveryExecutionSimulator } from "@recoverai/integrations";
-import { createPrismaDatabase } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import type { NormalizedTransaction } from "@recoverai/analysis";
 import {
   DEFAULT_PIPELINE_FILE,
@@ -196,7 +196,7 @@ async function runRecovery(run: RecoveryRun, logger: Logger, liveProviders?: Liv
 
   const { transaction, diagnosisOutcome, strategyOutcome, expectedRecoveryAmount, hasAlternateMethodHistory } =
     context;
-  const db = createPrismaDatabase();
+  const db = openDatabase();
 
   if (run.approval) {
     // Approval is for one specific strategy — if re-diagnosis now picks a
@@ -301,7 +301,7 @@ export async function runApprove(
   logger: Logger,
   liveProviders?: LiveProviders,
 ): Promise<CommandResult> {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   const action = await db.recoveryActions.findById(brand(options.action));
   if (!action) return errorResult("approve", `Recovery action "${options.action}" was not found.`);
   if (action.status !== "pending" || action.metadata?.awaitingApproval !== true) {
@@ -339,7 +339,7 @@ export async function runCheck(
   logger: Logger,
   liveProviders?: LiveProviders,
 ): Promise<CommandResult> {
-  const db = createPrismaDatabase();
+  const db = openDatabase();
   const action = await db.recoveryActions.findById(brand(options.action));
   if (!action) return errorResult("check", `Recovery action "${options.action}" was not found.`);
 

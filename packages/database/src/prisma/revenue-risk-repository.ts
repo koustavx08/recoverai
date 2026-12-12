@@ -12,7 +12,7 @@ import type {
 import type { RevenueRisk as RevenueRiskRow, PrismaClient } from "@prisma/client";
 import { decodeStringArray, encodeStringArray } from "./mappers.js";
 
-function toDomain(row: RevenueRiskRow): RevenueRisk {
+export function revenueRiskFromRow(row: RevenueRiskRow): RevenueRisk {
   return {
     transactionId: brand<string, "TransactionId">(row.transactionId),
     riskScore: row.riskScore,
@@ -41,7 +41,7 @@ export class PrismaRevenueRiskRepository implements RevenueRiskRepository {
 
   async findByTransaction(transactionId: TransactionId): Promise<RevenueRisk | null> {
     const row = await this.client.revenueRisk.findUnique({ where: { transactionId } });
-    return row ? toDomain(row) : null;
+    return row ? revenueRiskFromRow(row) : null;
   }
 
   async save(risk: RevenueRisk): Promise<void> {

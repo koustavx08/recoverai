@@ -1,13 +1,13 @@
 import bcrypt from "bcryptjs";
 import { afterAll, describe, expect, it } from "vitest";
-import { createPrismaDatabase, getPrismaClient } from "@recoverai/database";
+import { openDatabase } from "./runtime.js";
 import { runUserAdd, runUserResetPassword } from "./user-service.js";
 import { runAuditVerify } from "./audit-service.js";
 
 const email = `cli_test_${Date.now()}@example.com`;
 
 afterAll(async () => {
-  await getPrismaClient().user.deleteMany({ where: { email } });
+  openDatabase().sqlite.prepare(`DELETE FROM "User" WHERE email = ?`).run(email);
 });
 
 function passwordFrom(message: string): string {
@@ -21,7 +21,7 @@ describe("user provisioning", () => {
     const result = await runUserAdd({ email, merchant: "mer_cli_test" });
     if (result.status !== "ok") throw new Error(`unexpected ${result.status}`);
 
-    const user = await createPrismaDatabase().users.findByEmail(email);
+    const user = await openDatabase().users.findByEmail(email);
     expect(user?.merchantId).toBe("mer_cli_test");
     expect(user?.passwordHash).not.toContain(passwordFrom(result.message));
     expect(
@@ -34,7 +34,7 @@ describe("user provisioning", () => {
   });
 
   it("resets the password and clears a lockout", async () => {
-    const db = createPrismaDatabase();
+    const db = openDatabase();
     const before = await db.users.findByEmail(email);
     if (!before) throw new Error("missing user");
     await db.users.save({
