@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Logger } from "@recoverai/core";
-import { reportOptionsSchema, runReport } from "./report-service.js";
+import { brand, type Logger, type RecoveryAction } from "@recoverai/core";
+import { computeLiveRecoveryMetrics, reportOptionsSchema, runReport } from "./report-service.js";
 
 const noopLogger: Logger = { log: () => {} };
 
@@ -52,5 +52,38 @@ describe("runReport", () => {
     if (result.status !== "reported") throw new Error("unreachable");
     const { metrics } = result.batch;
     expect(metrics.simulatedRecoveredAmount.amount).toBeLessThanOrEqual(metrics.revenueAtRisk.amount);
+  });
+});
+
+describe("computeLiveRecoveryMetrics", () => {
+  const action = (status: RecoveryAction["status"], metadata: RecoveryAction["metadata"]): RecoveryAction => ({
+    id: brand("a"),
+    transactionId: brand("t"),
+    type: "payment_link",
+    strategy: "send_payment_link",
+    status,
+    metadata,
+  });
+
+  it("counts only live actions and sums only provider-confirmed recoveries", () => {
+    const metrics = computeLiveRecoveryMetrics(
+      [
+        action("succeeded", { simulationMode: true, recoveredAmount: 9_999 }),
+        action("pending", { simulationMode: false, awaitingApproval: true }),
+        action("pending", { simulationMode: false, providerReference: "p1" }),
+        action("succeeded", { simulationMode: false, providerReference: "p2", recoveredAmount: 5_000 }),
+        action("failed", { simulationMode: false, providerReference: null }),
+      ],
+      "INR",
+    );
+    expect(metrics).toEqual({
+      dispatched: 2,
+      awaitingApproval: 1,
+      awaitingCustomer: 1,
+      confirmed: 1,
+      failed: 1,
+      confirmedRecoveredAmount: { amount: 5_000, currency: "INR" },
+      confirmationRate: 50,
+    });
   });
 });

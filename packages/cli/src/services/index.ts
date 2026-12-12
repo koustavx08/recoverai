@@ -7,3 +7,6 @@ export * from "./recover-service.js";
 export * from "./report-service.js";
 export * from "./agent-service.js";
 export * from "./pipeline-service.js";
+export * from "./live-providers.js";
+export * from "./user-service.js";
+export * from "./audit-service.js";

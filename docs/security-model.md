@@ -7,8 +7,9 @@ limitation. Every claim below was verified by reading the actual
 implementation (and, where noted, by running or adding a test) — this is
 not a restatement of design intent from the other docs.
 
-**This is not a certification.** RecoverAI is a hackathon-stage,
-simulation-only project. Nothing here should be read as "audited,"
+**This is not a certification.** RecoverAI is a hackathon-stage
+project, simulated by default, whose live path has not yet run against a
+real account. Nothing here should be read as "audited,"
 "penetration-tested," or "production-hardened."
 
 ## Trust boundaries
@@ -119,50 +120,60 @@ Verified in `packages/agents/src/recovery/policy.ts`,
   `RETRY_BASED_STRATEGIES` when `!input.retryable`, and `canExecute`'s
   own `diagnosis.category === "non_retryable" || !retryRecommendation.
   recommended` check).
-- **A strategy that `requiresHumanApproval` can only ever resolve to
-  `pending`.** There is no code path anywhere in this repository that
-  reads a `pending` `RecoveryExecutionResult` back in and re-simulates or
-  "approves" it to `success` — no automated approval mechanism exists,
-  by design. Turning `pending` into a real outcome is future work
-  (README §12), not a currently-reachable state transition.
+- **A strategy that `requiresHumanApproval` resolves to `pending` until a
+  person approves it.** The only way out of `pending` is `recoverai
+  approve <executionId>`, which (1) accepts only an action still marked
+  `awaitingApproval`, so it can't be approved twice; (2) re-runs the whole
+  pipeline and refuses if the strategy is no longer the one requested;
+  (3) appends a `recovery_approved` audit event naming the approver before
+  anything runs; and (4) sends the request back through `canExecute()`
+  with `approvedBy` set — approval clears only the pending gate, never the
+  `manual_review`, non-retryable or retry-limit blocks.
 
-## Simulation guarantees
+## Simulation and live-execution guarantees
 
-- **`RecoveryExecutionRequest.executionContext.simulationMode` is
-  hardcoded to `true` inside `RecoveryPipeline.toRecoveryExecutionRequest`
-  — it is not read from `PipelineTransactionFacts` at all** (that type has
-  no `simulationMode`/`live` field). This means there is no input a
-  caller (CLI, web, or a hand-built facts object in a test) could set to
-  make the *pipeline* build a live request; the only place `--live`
-  exists as a concept is `recoverai recover`'s own flag, which is
-  rejected before any pipeline work starts (`recover-service.ts`:
-  `if (options.live) return errorResult(...)`, before ingestion even
-  runs). `recoverai pipeline run` does not expose a `--live` flag at all.
-- **`canExecute()` independently re-checks `simulationMode` too**: if it
-  were ever `false` for any reason, execution is blocked with an explicit
-  "Live execution is not implemented" reason, before the strategy/
-  manual_review/retry checks even run.
-- **The execution-result schema pins `simulationMode: z.literal(true)`**
-  — a schema violation, not a runtime check, if anything ever tried to
-  produce `false`.
-- **Verification independently re-checks `simulationMode === true`** on
-  every result (`deterministic-verification.ts`), and independently
-  checks that `recoveredAmount` is exactly zero for every non-`success`
-  outcome and strictly greater than zero only for `success` — so a
-  tampered or malformed result claiming money moved without a real
-  simulated success is caught, not trusted.
+- **Simulation is the default, and the pipeline can't go live.**
+  `RecoveryPipeline.toRecoveryExecutionRequest` hardcodes
+  `simulationMode: true` and `PipelineTransactionFacts` has no live field,
+  so `pipeline run`, `report`'s portfolio figures, `agent --stage
+  recovery_execution` and the dashboard can only build simulated
+  requests. `SimulatedRecoveryAgent` blocks any live request handed to it
+  rather than simulating it.
+- **Only an explicit operator command goes live.** `recoverai recover
+  --live` (and `approve` of an action requested that way) is the only
+  place a request is built with `simulationMode: false`, and only
+  `LiveRecoveryAgent` executes one. It refuses to start without real
+  credentials (`RAZORPAY_*` and/or `SMTP_*`) and blocks any action with no
+  configured provider rather than falling back to simulation.
+- **The same policy gate runs first, plus one live-only rule.**
+  `canExecute()` applies every block it applies to simulations, and also
+  blocks a live `auto_retry` outright: charging without the customer needs
+  a saved payment token RecoverAI never stores.
+- **Money is never "recovered" at execution time.** A live dispatch (a
+  Razorpay payment link, an accepted email) resolves to `pending` with
+  the provider's `providerReference`; a provider that dispatched nothing,
+  or threw, is a `failure` (the error message redacted via
+  `redactSecrets`). Only `recoverai check` marks an action `succeeded`,
+  and only when the provider itself reports payment and that result
+  passes verification.
+- **Customer contact details aren't persisted.** `--email` goes to the
+  provider for that one call (`LiveRecoveryAgent.actionMetadata`) and is
+  never written into the execution result, the `RecoveryAction` or the
+  audit trail.
 - **`RecoveryExecutionSimulator.simulate()` takes only `{seed,
-  probabilityOfSuccess, amount}`** — a pure, deterministic computation
-  over `seededFloat(seed)`. It has no HTTP client, no Razorpay SDK
-  import, no network access of any kind; there is no code path from an
-  LLM's output to an actual API call anywhere in this repository.
+  probabilityOfSuccess, amount}`** — pure, seeded computation with no
+  network access. No LLM output ever reaches a provider call: the action
+  comes from the fixed strategy→action mapping, and the amount comes from
+  the transaction itself.
 
 ## Verification independence
 
 `verifyRecoveryExecution()` (`deterministic-verification.ts`) takes only
 the `RecoveryExecutionResult` itself — no reference to whatever code
 produced it — and checks every "impossible state" explicitly:
-`executionId`/`transactionId` present, `simulationMode === true`,
+`executionId`/`transactionId` present, a live result naming its provider
+(and a live success carrying the `providerReference` it was confirmed
+against),
 `recoveredAmount` consistent with `outcome` (zero unless `success`, and
 strictly positive when `success`), and `blockedReason` present if and
 only if `outcome === "blocked"`. This is exercised by 11 existing unit
@@ -190,6 +201,16 @@ outcome) — reviewed and found already correct; no gap identified here.
   reading it to debug. Covered by 5 new unit tests
   (`redact-secrets.test.ts`), including two confirming legitimate ids are
   left alone.
+- **The audit log is a hash chain.** Each `AuditEvent` row carries `seq`,
+  `prevHash` and `hash` (sha256 over the previous hash, its `seq` and
+  every stored field), appended inside a transaction with `seq` unique so
+  concurrent writers can't fork the chain. `verifyAuditChain()` /
+  `recoverai audit verify` recomputes it and reports the first edited,
+  deleted or inserted event. Limits: an attacker with database write
+  access can still delete the *newest* events (or rewrite the whole chain)
+  undetected unless the head hash `audit verify` prints was recorded
+  somewhere else; events written before the chain existed are reported as
+  legacy and aren't covered; no retention/rotation policy exists.
 - **Audit event data fields are always flat primitives**
   (`Metadata = Record<string, string | number | boolean | null>`) — there
   is no code path that stores a nested object, a raw error object, or an
@@ -197,11 +218,12 @@ outcome) — reviewed and found already correct; no gap identified here.
 
 ## CLI safety
 
-- `recoverai recover --live` is rejected with a clear error *before* any
-  ingestion or agent work runs — not silently downgraded to simulation,
-  not queued, not partially executed.
-- `recoverai pipeline run` has no `--live` flag at all — there was never
-  a flag to reject in the first place for that command.
+- `recoverai recover --live` checks for provider credentials *before*
+  any ingestion or agent work runs, and exits non-zero with a clear
+  message if there are none — never silently downgraded to simulation.
+- `recoverai pipeline run` has no `--live` flag at all.
+- `recoverai user add`/`reset-password` generate a random password, print
+  it once and store only its bcrypt hash; both are audited.
 - Every command's options are parsed through a Zod schema
   (`pipelineRunOptionsSchema`, `RecoverOptions`, etc.) before use — a
   malformed flag value fails validation rather than reaching business
@@ -252,62 +274,42 @@ This review assumes:
 
 ## Known limitations
 
-- **Authentication and per-merchant isolation exist now, with login
-  rate-limiting and a sign-in audit trail; the account model itself is
-  still a demo convenience, not production-grade.** `apps/web` gates
-  every route behind a login and scopes every data loader to the
-  signed-in session's `merchantId` (`TransactionRepository`/
-  `AuditEventRepository.findByMerchant`) — see [§11 of the
-  README](../README.md#11-current-project-status). `auth.ts`'s
-  `authorize()` now locks an account out for 15 minutes after 5
-  consecutive failed attempts (`apps/web/lib/auth-lockout.ts`, unit
-  tested in isolation) — a locked account is rejected outright, without
-  even comparing the password, until the cooldown expires — and every
-  sign-in success/failure is written to `AuditEventRepository` as a
-  `user_signed_in`/`user_sign_in_failed` event, scoped to that user's
-  merchant. What's still missing: there is no self-serve account
-  creation, invite, or password-reset flow (accounts are seeded
-  idempotently by `apps/web/lib/auth-seed.ts` with a shared demo password
-  from `DEMO_USER_PASSWORD`); sign-out is not separately audited (only
-  sign-in/sign-in-failure); and no role distinction — every user for a
-  merchant has identical access to that merchant's data. None of this
-  blocks the core property (one merchant's data is inaccessible to
-  another's signed-in user), but a real multi-user deployment needs a
-  real account-provisioning system in place of `auth-seed.ts`.
-- **`Content-Security-Policy` is present but not strict on `script-src`/
-  `style-src`.** `apps/web/next.config.ts` sets `X-Frame-Options: DENY`,
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy:
-  strict-origin-when-cross-origin`, a restrictive `Permissions-Policy`,
-  and now a `Content-Security-Policy` on every response —
-  `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`,
-  `form-action 'self'`, and `frame-ancestors 'none'` are all real,
-  effective restrictions. `script-src`/`style-src` include
-  `'unsafe-inline'` deliberately, not by oversight: Next's App Router
-  streams RSC payloads to the client via inline `<script>` tags on every
-  page, and a plain `script-src 'self'` blocks them, breaking hydration
-  everywhere. The strict alternative is a per-request nonce generated in
-  `middleware.ts` — the same file that gates authentication — and this
-  review chose not to touch that file for a CSP nonce, to avoid any risk
-  of regressing the already-verified auth gate. Verified: a production
-  `next build && next start`, signed in via a real HTTP flow, renders
-  `/dashboard` correctly with this CSP applied (see [§11 of the
-  README](../README.md#11-current-project-status)).
-- **Audit events written by the CLI are persistent; the dashboard's own
-  audit view is not tamper-evident.** `AuditEventRepository.append` is
-  backed by the same SQLite/Prisma store as everything else
-  (`packages/database/src/prisma/audit-event-repository.ts`) — every
-  event the CLI (`recoverai recover`/`pipeline run`/`agent`, and now the
-  dashboard's own sign-in/sign-in-failure events, see [§11 of the
-  README](../README.md#11-current-project-status)) writes survives a
-  restart. What's still missing: no cryptographic tamper-evidence (no
-  hash-chaining between events, so a direct database edit isn't
-  detectable), and no explicit retention/rotation policy. Separately,
-  `/audit-log` itself still recomputes its view fresh from a pipeline
-  re-run rather than reading back from this store — see the "dashboard
-  doesn't record its own page views" note in the README; that's a
-  deliberate choice (a GET must never create a permanent record), not an
-  oversight, but it does mean the dashboard's audit view and the durable
-  store can show different events for the same transaction.
+- **Accounts are operator-provisioned, with no roles.** `apps/web` gates
+  every route behind a login, scopes every data loader to the session's
+  `merchantId`, locks an account for 15 minutes after 5 consecutive
+  failed sign-ins (`apps/web/lib/auth-lockout.ts`), and audits sign-in,
+  sign-in failure and sign-out. Logins are created and reset with
+  `recoverai user add`/`reset-password`; in production the demo logins
+  (`auth-seed.ts`) are only seeded if `DEMO_USER_PASSWORD` is set
+  explicitly. Still missing: self-serve signup, invites and email-based
+  password reset, and roles — every user of a merchant has the same
+  (read-only) dashboard access. Nothing in the dashboard writes or
+  approves anything today, so there's nothing a role would gate yet;
+  approval is a CLI step.
+- **The CSP is strict for scripts, not styles.** Every page request gets
+  a fresh nonce (`auth.config.ts`'s `authorized` callback,
+  `apps/web/lib/csp.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`
+  with no `'unsafe-inline'`, so injected inline script won't run.
+  `style-src` keeps `'unsafe-inline'` for React `style` attributes — CSS
+  can't execute code, but it can still be used for some data-exfiltration
+  tricks. Every page renders dynamically so Next can stamp the nonce on
+  its scripts. Requests the middleware doesn't match (static files,
+  `/api/auth/*`, paths containing a dot) carry no CSP; none of them serve
+  application HTML. Verified against a production `next build && next
+  start`: all `<script>` tags on `/login` carry the response's nonce, and
+  signed-in `/dashboard`, `/transactions`, `/recovery` and `/audit-log`
+  render.
+- **The audit chain detects edits, not a full rewrite.** See "Audit
+  integrity" above: keep the head hash `recoverai audit verify` prints
+  outside the database, or the newest events can be truncated (or the
+  whole chain recomputed) undetected. Events written before the chain
+  existed are legacy and aren't covered, and there's no
+  retention/rotation policy. `/audit-log` shows these recorded events plus
+  a per-view pipeline run that is computed, not stored (a GET never writes
+  an audit record).
+- **Live execution is untested against real accounts.** The Razorpay and
+  SMTP providers are exercised with mocked network calls only; the first
+  real run should be a small, watched one.
 - **CLI unexpected-error handling now prints one clean line by
   default.** `packages/cli/src/index.ts`'s `main()` catches any error
   that isn't a `CliValidationError` and prints `Unexpected error: <
@@ -335,7 +337,7 @@ It is not a claim that RecoverAI has undergone third-party penetration
 testing, a formal audit, or any compliance certification. It is a
 documented, code-verified pass over the specific safety boundaries this
 project depends on — detection/prioritization gating, AI-output
-validation, execution policy, simulation-only guarantees, and
+validation, execution policy, simulation and live-execution guarantees, and
 verification independence — performed and recorded so the reasoning
 behind them is auditable by anyone reading this file, not just implied
 by the code.

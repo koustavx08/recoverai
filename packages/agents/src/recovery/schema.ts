@@ -45,15 +45,15 @@ const moneySchema = z.object({
 /**
  * The bounded, policy-approved plan for one recovery execution attempt —
  * built entirely deterministically by `RecoveryExecutionPolicy`, never by a
- * model. `simulationMode` is a literal `true` in this phase: there is no
- * code path that can construct a plan claiming real execution.
+ * model. `simulationMode` is `false` only when the caller explicitly built
+ * a live `RecoveryExecutionContext` (see types.ts).
  */
 export const recoveryExecutionPlanSchema = z.object({
   executionId: z.string().min(1),
   transactionId: z.string().min(1),
   strategy: recoveryStrategyTypeSchema,
   action: recoveryActionTypeSchema,
-  simulationMode: z.literal(true),
+  simulationMode: z.boolean(),
   constraints: z.array(z.string()),
   approvalRequired: z.boolean(),
 });
@@ -74,7 +74,7 @@ export const recoveryExecutionResultSchema = z.object({
   outcome: recoveryOutcomeSchema,
   /** Always present — zero whenever `outcome` isn't `"success"`. Never an arbitrary value; see deterministic-execution.ts. */
   recoveredAmount: moneySchema,
-  simulationMode: z.literal(true),
+  simulationMode: z.boolean(),
   executedAt: z.string().min(1),
   blockedReason: z.string().optional(),
   /** Flat primitives only, mirroring `@recoverai/core`'s `Metadata` — never a raw credential. */

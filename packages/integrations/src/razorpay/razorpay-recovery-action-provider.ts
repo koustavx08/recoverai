@@ -44,34 +44,40 @@ export class RazorpayRecoveryActionProvider implements RecoveryActionProvider {
       );
     }
 
+    // Optional: with a customer email, Razorpay emails the link itself.
+    const email = action.metadata?.recipientEmail;
+    const customer = typeof email === "string" && email.length > 0 ? { email } : undefined;
+
     const link = await this.client.request<RazorpayPaymentLink>("POST", "/payment_links", {
       amount,
       currency,
       reference_id: action.transactionId,
       notes: { recoveryActionId: action.id },
+      ...(customer ? { customer, notify: { email: true } } : {}),
     });
 
     return {
       actionId: action.id,
       transactionId: action.transactionId,
       succeeded: false,
+      providerReference: link.id,
       notes: `Payment link created: ${link.short_url} (id: ${link.id}). Awaiting customer payment.`,
     };
   }
 
   /**
    * Re-checks a payment link's real status. Requires
-   * `action.metadata.razorpayPaymentLinkId` — the `id` returned by
-   * `execute()` — to already have been persisted onto the action; this
+   * `action.metadata.providerReference` — the link id `execute()`
+   * returned — to already have been persisted onto the action; this
    * provider has no independent way to rediscover which link belongs to
    * which action.
    */
   async verify(action: RecoveryAction): Promise<RecoveryResult> {
-    const paymentLinkId = action.metadata?.razorpayPaymentLinkId;
+    const paymentLinkId = action.metadata?.providerReference;
     if (typeof paymentLinkId !== "string") {
       throw new Error(
-        "RazorpayRecoveryActionProvider.verify requires action.metadata.razorpayPaymentLinkId, " +
-          "set from the id returned by execute().",
+        "RazorpayRecoveryActionProvider.verify requires action.metadata.providerReference, " +
+          "set from the providerReference returned by execute().",
       );
     }
 
@@ -82,6 +88,7 @@ export class RazorpayRecoveryActionProvider implements RecoveryActionProvider {
       actionId: action.id,
       transactionId: action.transactionId,
       succeeded,
+      providerReference: link.id,
       recoveredAmount: succeeded
         ? { amount: link.amount_paid ?? link.amount, currency: link.currency }
         : undefined,

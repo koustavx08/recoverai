@@ -22,11 +22,11 @@ const REPO_ROOT = resolve(__dirname, "..");
 const CLI_ENTRY = resolve(REPO_ROOT, "packages/cli/dist/index.js");
 const CLI_BUILT = existsSync(CLI_ENTRY);
 
-function runCli(args: readonly string[]) {
-  const result = spawnSync("node", [CLI_ENTRY, ...args], {
-    cwd: REPO_ROOT,
-    encoding: "utf-8",
-  });
+/** `unsetEnv`: variables removed from the child's environment (e.g. provider credentials). */
+function runCli(args: readonly string[], unsetEnv: readonly string[] = []) {
+  const env = { ...process.env };
+  for (const name of unsetEnv) delete env[name];
+  const result = spawnSync("node", [CLI_ENTRY, ...args], { cwd: REPO_ROOT, encoding: "utf-8", env });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
@@ -90,16 +90,14 @@ describe.skipIf(!CLI_BUILT)("E2E: recoverai recover (real spawned process)", () 
     expect(parsed.execution.simulationMode).toBe(true);
   });
 
-  it("rejects --live outright: nonzero exit, no execution attempted", () => {
-    const { status, stderr, stdout } = runCli([
-      "recover",
-      "--transaction",
-      "txn_00002",
-      "--live",
-    ]);
+  it("refuses --live without provider credentials: nonzero exit, no execution attempted", () => {
+    const { status, stderr, stdout } = runCli(
+      ["recover", "--transaction", "txn_00002", "--live"],
+      ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"],
+    );
 
     expect(status).not.toBe(0);
-    expect(stderr).toMatch(/live recovery execution is not implemented/i);
+    expect(stderr).toMatch(/needs a real provider/i);
     // Never printed a recovery report — confirms it stopped before doing any work.
     expect(stdout).toBe("");
   });

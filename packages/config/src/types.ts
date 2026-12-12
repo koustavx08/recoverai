@@ -12,6 +12,14 @@ export interface AppConfig {
       readonly keySecret: string;
     };
   };
+  /** Present only when every SMTP_* variable is set — used by live `notification_email` recovery. */
+  readonly smtp?: {
+    readonly host: string;
+    readonly port: number;
+    readonly user: string;
+    readonly password: string;
+    readonly fromAddress: string;
+  };
   readonly ai: {
     readonly provider: "anthropic";
     readonly apiKey?: string;

@@ -80,16 +80,16 @@ describe("TwilioMessagingProvider", () => {
   describe("verify", () => {
     it("reports success only when Twilio confirms delivered/read, not merely sent", async () => {
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ sid: "SM1", status: "sent" }), { status: 200 }));
-      const sentOnly = await provider.verify(smsAction({ twilioMessageSid: "SM1" }));
+      const sentOnly = await provider.verify(smsAction({ providerReference: "SM1" }));
       expect(sentOnly.succeeded).toBe(false);
 
       fetchMock.mockResolvedValue(new Response(JSON.stringify({ sid: "SM1", status: "delivered" }), { status: 200 }));
-      const delivered = await provider.verify(smsAction({ twilioMessageSid: "SM1" }));
+      const delivered = await provider.verify(smsAction({ providerReference: "SM1" }));
       expect(delivered.succeeded).toBe(true);
     });
 
-    it("throws when twilioMessageSid metadata is missing", async () => {
-      await expect(provider.verify(smsAction())).rejects.toThrow(/twilioMessageSid/);
+    it("throws when providerReference metadata is missing", async () => {
+      await expect(provider.verify(smsAction())).rejects.toThrow(/providerReference/);
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });

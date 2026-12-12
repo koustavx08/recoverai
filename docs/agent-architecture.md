@@ -7,10 +7,10 @@ Prioritization (`DeterministicPrioritizationAgent`) are fully
 deterministic — no model, ever. Diagnosis (`GroundedDiagnosisAgent`) and
 Strategy Selection (`GroundedStrategyAgent`) are LLM-assisted (Anthropic)
 with a deterministic fallback. Recovery Execution
-(`SimulatedRecoveryAgent`) and Verification
-(`DeterministicVerificationAgent`) are fully deterministic and
-**simulation-only** — no LLM involved, no real payment action, no real
-money movement. A `RecoveryPipeline` orchestrates all six stages end to
+(`SimulatedRecoveryAgent`, or `LiveRecoveryAgent` for an explicit
+`recoverai recover --live`) and Verification
+(`DeterministicVerificationAgent`) are fully deterministic — no LLM
+involved. Everything is simulated unless an operator runs a live command. A `RecoveryPipeline` orchestrates all six stages end to
 end, and a `BatchRecoveryPipeline` runs it sequentially over a portfolio
 of transactions. See the root
 [README](../README.md#current-project-status) for what is and isn't
@@ -53,7 +53,7 @@ that carries execution metadata (at minimum `latencyMs`; the AI-capable
 stages add `mode`/`provider`/`model`) for the audit trail — see
 [Detection and Prioritization](#detection-and-prioritization-deterministic-no-model),
 [Diagnosis and Strategy Selection](#diagnosis-and-strategy-selection-implemented)
-and [Recovery Execution and Verification](#recovery-execution-and-verification-implemented-simulation-only)
+and [Recovery Execution and Verification](#recovery-execution-and-verification-implemented)
 below.
 
 **Note on ordering:** the diagram above lists stages in their conceptual
@@ -145,8 +145,8 @@ flat and analysis-free as `DiagnosisInput`/`StrategyInput` always were).
 
 ## Design intent
 
-- **No agent is a stub that pretends to work.** A method either does real
-  work or throws `AgentNotImplementedError`. There is no fake confidence
+- **No agent is a stub that pretends to work.** Every method does real
+  work. There is no fake confidence
   score, no hardcoded "recommended strategy," no placeholder recovery
   amount. All six stages now do real work — see below.
 - **Agents depend on ports, not vendors.** `SimulatedRecoveryAgent` depends
@@ -248,15 +248,15 @@ FACTS  (deterministic — from @recoverai/analysis's classification/risk scoring
   `data/evaluation/strategy-cases.json` / `pnpm evaluate:strategy` —
   results are always computed from an actual run, never hardcoded.
 
-## Recovery Execution and Verification (implemented, simulation-only)
+## Recovery Execution and Verification (implemented)
 
 ```text
 BOUNDED STRATEGY  (StrategyDecision — already validated, never re-derived here)
   → EXECUTION POLICY  (packages/agents/src/recovery/policy.ts — canExecute())
-  → SIMULATED RECOVERY ACTION  (RecoveryExecutionSimulator, @recoverai/integrations —
-      pure, seeded computation; never contacts Razorpay/a bank/a UPI provider/a customer)
-  → SIMULATED OUTCOME  (RecoveryExecutionResult — outcome ∈ {success, failure,
-      pending, blocked, not_executed}; simulationMode: true, always)
+  → ACTION  (default: RecoveryExecutionSimulator — pure, seeded computation;
+      `recover --live` only: LiveRecoveryAgent -> Razorpay payment link / SMTP email)
+  → OUTCOME  (RecoveryExecutionResult — outcome ∈ {success, failure,
+      pending, blocked, not_executed}; simulationMode says which path ran)
   → VERIFICATION  (packages/agents/src/recovery/deterministic-verification.ts —
       independent internal-consistency check, never trusts the execution's own report)
   → AUDIT TRAIL  (AuditEvent: recovery_action_executed, recovery_verified)
@@ -273,10 +273,16 @@ BOUNDED STRATEGY  (StrategyDecision — already validated, never re-derived here
   an action); a non-retryable diagnosis or a reached retry limit
   (`RECOVERY_MAX_RETRY_ATTEMPTS`) blocks any retry-based action
   (`auto_retry`); a strategy that `requiresHumanApproval` is allowed to
-  build a plan but resolves as `pending` rather than being simulated to
-  success/failure, since no automated approval mechanism exists yet.
-  Returns either an allowed `RecoveryExecutionPlan` or a blocked reason —
-  `SimulatedRecoveryAgent` never overrides this.
+  build a plan but resolves as `pending` until `recoverai approve` sets
+  `executionContext.approvedBy`; a live `auto_retry` is always blocked (no
+  saved payment token exists). Returns either an allowed
+  `RecoveryExecutionPlan` or a blocked reason — neither recovery agent
+  overrides this.
+- **`LiveRecoveryAgent`** (`live-recovery-agent.ts`) — same gate and
+  branches, but an allowed, approved action goes to the real
+  `RecoveryActionProvider` configured for it. A dispatch is `pending`
+  (with `providerReference`), never `success`; only `recoverai check`,
+  after the provider confirms payment, records a success.
 - **`action-mapping.ts`** deterministically maps the bounded
   `RecoveryStrategyType` to the bounded `RecoveryActionType` (both
   `@recoverai/core`, both closed enums) — Strategy ≠ Action: a strategy is
@@ -297,7 +303,8 @@ BOUNDED STRATEGY  (StrategyDecision — already validated, never re-derived here
 - **`DeterministicVerificationAgent`** (`deterministic-verification-
   agent.ts`, wrapping the pure `verifyRecoveryExecution()`) — independently
   re-checks internal consistency: outcome/amount agreement, `blockedReason`
-  present iff `outcome === "blocked"`, `simulationMode === true`. No model,
+  present iff `outcome === "blocked"`, a live result names its provider and
+  a live success carries its `providerReference`. No model,
   no dependency on whatever code produced the result.
 - Evaluated against synthetic ground-truth cases:
   `data/evaluation/recovery-cases.json` / `pnpm evaluate:recovery` —

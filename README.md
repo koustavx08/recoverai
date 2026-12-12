@@ -5,26 +5,26 @@
 **AI-powered revenue recovery infrastructure for merchants.**
 
 > **Status: a complete, closed-loop, six-stage recovery pipeline — for one
-> transaction or a batch of thousands — with every recovery outcome and
-> every portfolio metric explicitly SIMULATED. No real payment action, no
-> real Razorpay call, no real money movement, anywhere in this repo.** The
-> CLI genuinely ingests transaction data (JSON or CSV), classifies why
-> payments failed, and scores revenue risk/recoverability with fixed,
-> documented rules. A deterministic Detection stage decides what's worth
-> pursuing; a deterministic Prioritization stage explains how urgently; a
-> real Diagnosis Agent and a real Strategy Agent (both LLM-assisted via
-> Anthropic when `AI_API_KEY`/`AI_MODEL` are set, with a deterministic
-> fallback otherwise) produce structured, evidence-grounded, policy-bounded
-> output; a real, fully deterministic Recovery Agent turns a bounded
-> strategy into a policy-checked, seeded **simulation** — never a live
-> execution — and an independent Verification Agent re-checks the result
-> before anything is recorded. `RecoveryPipeline` now orchestrates all six
-> stages end to end — for one transaction (`recoverai pipeline run
-> --transaction <id>`) or a full batch (`recoverai pipeline run --file
-> <file>`), aggregating portfolio-level metrics. See
-> [§8](#8-agent-architecture). Every simulated recovery is explicitly
-> labeled `SIMULATED`/`simulationMode: true`; nothing in this repo claims
-> real recovered revenue. See
+> transaction or a batch of thousands. Simulation is the default
+> everywhere; a real recovery happens only when an operator explicitly
+> runs `recoverai recover --live` (a Razorpay payment link or an SMTP
+> email), behind the same execution policy plus a human-approval step
+> (`recoverai approve`) for approval-gated strategies.** The CLI ingests
+> transaction data (JSON or CSV), classifies why payments failed, and
+> scores revenue risk/recoverability with fixed, documented rules. A
+> deterministic Detection stage decides what's worth pursuing; a
+> deterministic Prioritization stage explains how urgently; a Diagnosis
+> Agent and a Strategy Agent (both LLM-assisted via Anthropic when
+> `AI_API_KEY`/`AI_MODEL` are set, with a deterministic fallback otherwise)
+> produce structured, evidence-grounded, policy-bounded output; a
+> deterministic Recovery Agent turns a bounded strategy into a
+> policy-checked execution — a seeded **simulation** by default, a real
+> provider call only with `--live` — and an independent Verification Agent
+> re-checks the result before anything is recorded. `RecoveryPipeline`,
+> batch runs, `report`'s portfolio figures and the dashboard are always
+> simulated; only `recoverai check` (the provider confirming the customer
+> paid) ever records real recovered revenue. See
+> [§8](#8-agent-architecture) and
 > [Current project status](#current-project-status) before assuming any
 > feature works end to end.
 
@@ -92,8 +92,8 @@ explainable and every action audited.
    │  detection→priorit.→  │ │ ingest → normalize →│ │ repository ports    │ │ PaymentProvider,     │
    │  diagnosis→strategy→  │ │ classify → score →   │ │ + in-memory/SQLite  │ │ RecoveryActionProvider│
    │  recovery→verification│ │ prioritize (real,     │ │                     │ │ + simulator/Razorpay  │
-   │  (all six implemented,│ │ deterministic, no AI)  │ │                     │ │  stub, no live path)  │
-   │  SIMULATION-only exec) │ │                        │ │                     │ │                       │
+   │  (all six implemented,│ │ deterministic, no AI)  │ │                     │ │  + SMTP/Twilio (live: │
+   │  sim by default)       │ │                        │ │                     │ │  recover --live only) │
    └──────────┬─────────┘ └─────────┬─────────┘ └─────────┬─────────┘ └─────────┬─────────┘
               │                     │                     │                     │
               └─────────────────────┴─────────────────────┴─────────────────────┘
@@ -174,10 +174,14 @@ recoverai init       # scaffold local project configuration          [implemente
 recoverai ingest     # load transaction data (JSON/CSV) into the store [implemented]
 recoverai analyze    # run the deterministic risk-analysis pipeline    [implemented]
 recoverai simulate   # exercise the pipeline via the payment simulator [implemented]
-recoverai recover    # run a SIMULATED recovery execution               [implemented — simulation only]
-recoverai report     # generate a merchant-facing recovery report      [implemented — simulation only]
+recoverai recover    # run a recovery execution (SIMULATED; --live = real) [implemented]
+recoverai approve    # approve a pending, approval-gated action          [implemented]
+recoverai check      # ask the provider whether a live action got paid   [implemented]
+recoverai report     # merchant-facing report (+ provider-confirmed live) [implemented]
 recoverai agent      # run/inspect a single agent pipeline stage       [implemented — all six stages]
 recoverai pipeline   # run the full 6-stage pipeline (single or batch)  [implemented — simulation only]
+recoverai user       # provision dashboard logins / reset passwords    [implemented]
+recoverai audit      # verify the audit log's hash chain                [implemented]
 ```
 
 Every command follows the same layering: **CLI command → service → core
@@ -200,9 +204,15 @@ recoverai agent --stage strategy          --transaction txn_00002 --json
 recoverai agent --stage recovery_execution --transaction txn_00002  # SIMULATED
 recoverai agent --stage verification      --transaction txn_00002
 
-recoverai recover --transaction txn_00002           # SIMULATED recovery execution — never live
+recoverai recover --transaction txn_00002           # SIMULATED recovery execution
 recoverai recover --transaction txn_00002 --seed abc --json
-recoverai recover --transaction txn_00002 --live    # rejected — no live execution path exists
+recoverai recover --transaction txn_00007 --live --email customer@example.com  # REAL: Razorpay payment link
+recoverai approve <executionId> --approver ops@merchant   # run a pending, approval-gated action
+recoverai check <executionId>                       # has the customer paid? (live actions only)
+
+recoverai user add --email ops@merchant.example --merchant mer_aurora_retail   # password printed once
+recoverai user reset-password --email ops@merchant.example
+recoverai audit verify                              # recompute the audit hash chain
 
 recoverai pipeline run --transaction txn_00002       # full 6-stage pipeline for one transaction
 recoverai pipeline run --file data/samples/transactions.json   # batch mode — every transaction in the file
@@ -215,12 +225,10 @@ recoverai pipeline run --transaction demo_txn_04 --file data/demo/scenarios.json
 `ingest`, `analyze`, `agent`, `recover`, `report`, and `pipeline` all read
 and write through the same durable, SQLite-backed store
 (`packages/database`'s `createPrismaDatabase()`) — data ingested in one
-invocation is visible to the next. Every `agent` stage other than
-`diagnosis`/`strategy` still validates its arguments for real but returns
-"Not implemented yet." for the actual operation. `recover` and `pipeline`
-always run in simulation mode; `recover --live` is rejected outright
-rather than silently ignored — there is no hidden live-execution path
-anywhere in this codebase. `pipeline run` runs in **batch mode over every
+invocation is visible to the next. `pipeline` always runs
+in simulation mode; `recover` does too unless `--live` is passed, which
+needs real credentials (Razorpay keys for payment links, `SMTP_*` for
+emails) and refuses to run without them. `pipeline run` runs in **batch mode over every
 transaction in the file** whenever `--transaction` is omitted — this is
 the one command that processes a whole file's worth of transactions in
 one invocation.
@@ -344,8 +352,8 @@ Every terminal box above is a real `PipelineStatus` value
 for any of these; each becomes a structured `PipelineResult` instead
 (see `docs/e2e-testing.md` for tests exercising every branch shown here).
 
-**All six stages are now real, implemented agents** — no stub, no
-`AgentNotImplementedError` anywhere in this pipeline. Each stage is defined
+**All six stages are now real, implemented agents** — no stub anywhere
+in this pipeline. Each stage is defined
 as a TypeScript interface in `packages/agents/src/agents` (`DetectionAgent`,
 `PrioritizationAgent`, `DiagnosisAgent`, `StrategyAgent`, `RecoveryAgent`,
 `VerificationAgent`). `packages/agents/src/orchestration`'s `RecoveryPipeline`
@@ -375,7 +383,7 @@ limits *before* they'd otherwise reach Diagnosis's own (separately
 testable) handling of the same conditions — both layers agree, by design,
 not by accident.
 
-### Recovery Execution: simulation only, by construction
+### Recovery Execution: simulated by default, live only on explicit request
 
 ```text
 BOUNDED STRATEGY  (a validated StrategyDecision — never re-derived here)
@@ -384,12 +392,13 @@ BOUNDED STRATEGY  (a validated StrategyDecision — never re-derived here)
 EXECUTION POLICY  (packages/agents/src/recovery/policy.ts — canExecute())
   │            narrows to: allowed (with a bounded action + approval flag) or blocked, with a reason
   ▼
-SIMULATED RECOVERY ACTION  (packages/integrations' RecoveryExecutionSimulator —
-  │                          pure, seeded computation; never contacts Razorpay,
-  │                          a bank, a UPI provider, or a customer)
-  ▼
-SIMULATED OUTCOME  (RecoveryExecutionResult — outcome ∈ {success, failure,
-  │                  pending, blocked, not_executed}; simulationMode: true, always)
+SIMULATED ACTION (default)          LIVE ACTION (`recover --live` / `approve` only)
+  RecoveryExecutionSimulator —        LiveRecoveryAgent -> a real RecoveryActionProvider:
+  pure, seeded computation            Razorpay payment link, or SMTP email
+  │                                     │
+  ▼                                     ▼
+OUTCOME  (RecoveryExecutionResult — outcome ∈ {success, failure, pending,
+  │       blocked, not_executed}; simulationMode true/false says which path ran)
   ▼
 VERIFICATION  (packages/agents/src/recovery/deterministic-verification.ts —
   │             independently re-checks internal consistency, e.g. "success
@@ -404,9 +413,12 @@ is always blocked (it defers to a human, it isn't an action); a
 non-retryable diagnosis or a retry limit blocks any retry-based action; a
 strategy that `requiresHumanApproval` (e.g. `manual_followup`,
 `send_payment_link`, `offer_installments`) is allowed to plan but resolves
-as `pending` rather than being simulated to success/failure, since no
-automated approval mechanism exists yet. Only once policy has allowed an
-action *and* it needs no approval does `RecoveryExecutionSimulator` run —
+as `pending` until a person runs `recoverai approve <executionId>` — which
+re-runs the whole pipeline, refuses if the strategy has changed since,
+records a `recovery_approved` audit event naming the approver, and resumes
+the same execution in the mode it was requested in. Only once policy has
+allowed an action *and* it is approved (or needs no approval) does
+`RecoveryExecutionSimulator` run —
 a deterministic, seeded draw (`seededFloat`, shared with the existing
 `PaymentSimulator`/`RecoveryActionSimulator`) against a probability
 computed by `simulation-profile.ts` from diagnosis category, strategy,
@@ -414,6 +426,22 @@ recoverability score, prior attempts, alternate-payment-method history,
 and transaction value — always logged as an explainable `factors` list,
 and always labeled a "simulation estimate," never a real-world prediction.
 The same transaction + strategy + seed always reproduces the same result.
+
+**Live execution** (`recoverai recover --live`) goes through the exact same
+`canExecute()` gate, with one extra rule: a live `auto_retry` is always
+blocked, because charging server-side needs a saved payment token RecoverAI
+never stores. `LiveRecoveryAgent` then hands the action to the real
+provider configured for it — `payment_link` to
+`RazorpayRecoveryActionProvider` (optionally asking Razorpay to email the
+link to `--email`), `notification_email` to `SmtpEmailProvider` (needs
+`--email`) — and blocks any action with no configured provider. Money is
+never "recovered" at execution time: a dispatched link or email is
+`pending` with the provider's `providerReference`, and only
+`recoverai check <executionId>` — the provider itself confirming payment,
+then independently verified — marks it `succeeded` with a real
+`recoveredAmount`. The customer's email is passed to the provider for that
+one call and never stored. `RecoveryPipeline`, batch runs and the dashboard
+never construct a live request.
 
 ### Detection and Prioritization: deterministic, no model, no re-derivation
 
@@ -543,9 +571,10 @@ generates and writes one for you.
 | ----------------------------------------- | ------------------------------------------------------------------------------------ |
 | `AUTH_SECRET`                             | always, for `apps/web` — signs/encrypts session JWTs; the dashboard refuses every auth request without it, in every mode |
 | `AUTH_TRUST_HOST`                         | `next start` (production mode) only — set to `true`, or Auth.js rejects every request as an untrusted host |
-| `DEMO_USER_PASSWORD`                      | optional — overrides the shared password for the two seeded demo dashboard logins (default: `recoverai-demo`) |
+| `DEMO_USER_PASSWORD`                      | optional — overrides the shared password for the two seeded demo dashboard logins (default: `recoverai-demo`). With `NODE_ENV=production` the demo logins are only seeded when this is set explicitly; provision real logins with `recoverai user add` |
 | `DATABASE_URL`                            | `NODE_ENV=production`; optional otherwise — defaults to a local SQLite file (`packages/database/prisma/dev.db`) if unset |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | `PAYMENT_PROVIDER=razorpay`                                                          |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | `PAYMENT_PROVIDER=razorpay`, or live payment links (`recover --live`)               |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | live recovery emails (`recover --live`) — all five or none |
 | `AI_API_KEY` / `AI_MODEL`                 | `NODE_ENV=production`; optional otherwise — unset means the Diagnosis/Strategy agents run their deterministic fallback |
 | `NEXT_PUBLIC_APP_URL`                     | always (defaults to `http://localhost:3000`)                                         |
 | `DEBUG`                                   | optional, CLI only — set to `1`/`true` to get the full Node stack trace for an unexpected CLI error instead of the default one-line message |
@@ -574,10 +603,11 @@ problem — it does not fail silently or fall back to defaults in production.
   the exact rules.
 - `@recoverai/integrations`: `PaymentProvider` / `RecoveryActionProvider`
   abstractions, a deterministic simulator implementation (no credentials
-  required), and **four real, credential-gated implementations** of them —
-  none wired into `RecoveryPipeline` or `recoverai recover`/`pipeline run`,
-  which always use the simulator (see [§8](#8-agent-architecture)'s
-  simulation-only boundary). Each throws for anything outside its actual
+  required), and **four real, credential-gated implementations** of them.
+  `RazorpayRecoveryActionProvider` (payment links) and `SmtpEmailProvider`
+  are reachable only through `recoverai recover --live`/`approve`/`check`
+  (see [§8](#8-agent-architecture)); `RecoveryPipeline` and `pipeline run`
+  always use the simulator. Each throws for anything outside its actual
   vendor capability rather than silently no-op'ing:
   - `RazorpayPaymentProvider` / `RazorpayRecoveryActionProvider`
     (`packages/integrations/src/razorpay/`) — real REST calls against
@@ -599,10 +629,8 @@ problem — it does not fail silently or fall back to defaults in production.
   Every provider above requires real credentials
   (`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`, SMTP/Twilio credentials passed
   to its constructor) to do anything at all, and none has been run against
-  a live account — see roadmap items 7 and 9 in
-  [§12](#12-planned-implementation-phases) for the full picture of what's
-  real vs. still missing (there is still no live-execution path or
-  human-approval mechanism anywhere in this repo).
+  a real Razorpay/SMTP/Twilio account yet (tests mock the network) — see
+  [§12](#12-planned-implementation-phases).
 - `@recoverai/agents`: interfaces for all six pipeline stages, **all six
   now with real implementations**, plus `RecoveryPipeline` — a real
   orchestrator that wires them together end to end — and
@@ -635,16 +663,24 @@ problem — it does not fail silently or fall back to defaults in production.
     `RecoveryExecutionSimulator` (`@recoverai/integrations`) — pure, seeded
     computation that never contacts Razorpay, a bank, a UPI provider, or a
     customer. No LLM involved; fully deterministic.
+  - **`LiveRecoveryAgent`** (`packages/agents/src/recovery/`) — the same
+    `canExecute()` gate and blocked/not_executed/pending branches, but a
+    policy-allowed, approved action goes to a real `RecoveryActionProvider`
+    instead of the simulator. Built only by `recoverai recover --live` and
+    `recoverai approve`; dispatches resolve as `pending`, never `success`.
   - **`DeterministicVerificationAgent`** (`packages/agents/src/recovery/`) —
     independently re-checks a `RecoveryExecutionResult` for internal
     consistency (e.g. "success ⟹ recoveredAmount > 0," "blocked ⟹ zero
-    amount + a reason," "simulationMode must be true") — never trusting
+    amount + a reason," "a live result names its provider; a live success
+    carries the providerReference it was confirmed against") — never trusting
     the recovery agent's own report, never using a model.
 - `@recoverai/config`: adds `AI_PROVIDER`/`AI_API_KEY`/`AI_MODEL`;
   `config.ai.isConfigured` is true only once both a key and model are set,
   so agents can tell "no AI configured" apart from "AI configured but
   failed" without ever hardcoding credentials.
-- `@recoverai/cli`: **all eight commands are fully functional**, including
+- `@recoverai/cli`: **all twelve commands are fully functional** — the
+  eight below plus `approve`, `check`, `user` and `audit` (see
+  [§6](#6-cli-vision)) — including
   every `agent --stage` — `init`, `ingest`, `analyze`,
   `agent --stage detection|prioritization|diagnosis|strategy|
   recovery_execution|verification`, `simulate`, `recover`, `report`, and
@@ -670,9 +706,8 @@ problem — it does not fail silently or fall back to defaults in production.
   scaffolds a local `.env` from `.env.example` (never overwriting an
   existing one without `--force`) and reports whether the local SQLite
   database still needs `pnpm db:generate`/`pnpm db:migrate`.
-  `recover`/`pipeline` always run in simulation mode; `recover --live` is
-  rejected outright, not silently ignored — there is no hidden
-  live-execution path.
+  `pipeline` always runs in simulation mode; `recover` does too unless
+  `--live` is passed with real provider credentials configured.
 - `apps/web`: the `/dashboard` route renders real numbers (GMV, revenue at
   risk, estimated recoverable, failure breakdown, top opportunities)
   computed server-side via `@recoverai/analysis`, linking through to
@@ -775,29 +810,22 @@ problem — it does not fail silently or fall back to defaults in production.
 
 **Explicitly NOT implemented (by design, at this stage):**
 
-- **No real payment recovery of any kind.** Every recovery execution in
-  this repository is a **SIMULATION** — `RecoveryExecutionResult.
-  simulationMode` is always `true`; there is no code path, in the CLI, the
-  dashboard, or any agent, that can mark one `false`.
-- **No live Razorpay execution in the pipeline.** `RazorpayPaymentProvider`
-  and `RazorpayRecoveryActionProvider` are real, working REST clients now
-  (see [§11](#11-current-project-status) above), but `RecoveryPipeline`,
-  `recoverai recover`, and `recoverai pipeline run` are hardwired to the
-  simulator — nothing selects Razorpay at runtime, so a real credential
-  being present changes nothing about what those commands do. The
-  recovery simulator itself never contacts Razorpay, a bank, a UPI
-  provider, or a customer.
-- **No real money movement, anywhere.** Nothing in the CLI, JSON output,
-  or dashboard claims a "₹X recovered" outside of an explicit `SIMULATED`
-  label. Every recoverable/recovered amount shown is either a deterministic
-  *projection* (`expectedRecoveryAmount`, pre-execution) or a *simulated*
-  outcome (`recoveredAmount`, post-execution) — never confirmed real
-  revenue.
-- **No production recovery workflows.** `recover --live` is rejected
-  outright with a clear error rather than silently downgraded to
-  simulation or left to fail unpredictably; there is no approval-granting
-  mechanism yet, so every strategy that `requiresHumanApproval` resolves
-  to `pending`, never to an auto-approved execution.
+- **No live execution outside the explicit CLI path.** `RecoveryPipeline`,
+  `pipeline run`, `report`'s portfolio figures, `agent --stage
+  recovery_execution` and the dashboard are always simulated —
+  `SimulatedRecoveryAgent` blocks any live request handed to it. Only
+  `recoverai recover --live`, `approve` (of a live request) and `check`
+  ever call a real provider, and only with real credentials configured.
+- **No live retry or SMS/WhatsApp.** A live `auto_retry` is always blocked
+  (it needs a saved payment token RecoverAI never stores). No strategy maps
+  to `notification_sms`/`notification_whatsapp`, so `TwilioMessagingProvider`
+  exists but isn't wired to any CLI path.
+- **No real money claimed without the provider.** Simulated figures are
+  labeled `SIMULATED`; a live action is `pending` until `recoverai check`
+  sees the provider confirm payment, and `report`'s "LIVE RECOVERY" section
+  counts only those confirmed amounts.
+- **No dashboard approval UI.** Approval is a CLI step (`recoverai
+  approve`), audited with the approver's name; the dashboard is read-only.
 - **The dashboard doesn't record its own page views as audit/execution
   history.** Both the CLI (`ingest`, `analyze`, `agent`, `recover`,
   `pipeline run`) and the dashboard (`apps/web/lib/*`) now read and write
@@ -847,20 +875,36 @@ problem — it does not fail silently or fall back to defaults in production.
   production build: 5 wrong-password attempts locked the account, a 6th
   attempt with the *correct* password was still rejected, and both the
   lockout state and every audit event were confirmed in the database.
-- **Baseline security headers now include a `Content-Security-Policy`.**
-  `apps/web/next.config.ts` adds `default-src 'self'`, `object-src
-  'none'`, `base-uri 'self'`, `form-action 'self'`, and `frame-ancestors
-  'none'` to the existing `X-Frame-Options`/`X-Content-Type-Options`/
-  `Referrer-Policy`/`Permissions-Policy` headers.
-  `script-src`/`style-src` keep `'unsafe-inline'` — Next's App Router
-  streams RSC payloads via inline `<script>` tags on every page, so a
-  plain `'self'` breaks hydration everywhere; a strict nonce-based CSP
-  would need per-request wiring in `middleware.ts`, the same file that
-  gates authentication, and this pass deliberately didn't touch that file
-  for it. See [`docs/security-model.md`](./docs/security-model.md) for
-  the full trade-off. Verified against a production
-  `next build && next start`: the header is present on every response,
-  and `/dashboard` renders correctly with it applied.
+  Sign-out is audited too (`user_signed_out`, via Auth.js's `signOut`
+  event). Real logins are provisioned from the CLI — `recoverai user add
+  --email … --merchant …` generates a random password, prints it once and
+  stores only its bcrypt hash; `recoverai user reset-password` issues a new
+  one and clears any lockout (both audited). In production the demo logins
+  are only seeded if `DEMO_USER_PASSWORD` is set explicitly.
+- **Strict, nonce-based `Content-Security-Policy`.** Every page request
+  gets a fresh nonce from the auth gate itself (`auth.config.ts`'s
+  `authorized` callback, `apps/web/lib/csp.ts`): `script-src 'self'
+  'nonce-…' 'strict-dynamic'` — no `'unsafe-inline'` for scripts — plus
+  `default-src 'self'`, `object-src 'none'`, `base-uri 'self'`,
+  `form-action 'self'`, `frame-ancestors 'none'`, alongside the static
+  `X-Frame-Options`/`X-Content-Type-Options`/`Referrer-Policy`/
+  `Permissions-Policy` headers in `next.config.ts`. Every page renders
+  dynamically so Next can stamp the nonce on its scripts; `style-src` keeps
+  `'unsafe-inline'` (React `style` attributes; styles can't run code).
+  Verified against a production `next build && next start`: all 16
+  `<script>` tags on `/login` carry the response's nonce, and signed-in
+  `/dashboard`, `/transactions`, `/recovery` and `/audit-log` render.
+- **Tamper-evident audit log.** Every `AuditEvent` is appended to a
+  sha256 hash chain (`seq`, `prevHash`, `hash`;
+  `packages/database/src/prisma/audit-chain.ts`) inside a transaction, with
+  `seq` unique so concurrent writers can't fork it. `recoverai audit
+  verify` (and a badge on `/audit-log`) recomputes the chain and reports
+  an edited, deleted or inserted event; it also prints the head hash, which
+  you should keep outside the database — truncating the newest events is
+  only detectable against such an external copy. Events written before the
+  chain existed are reported as legacy, not verified. `/audit-log` now
+  shows these recorded events (sign-ins, CLI runs, approvals) above the
+  per-view pipeline run.
 - **CLI errors are legible by default.** An unexpected exception (not a
   `CliValidationError`, which already prints cleanly) now prints one
   `Unexpected error: <message>` line instead of a raw Node stack trace;
@@ -887,7 +931,7 @@ problem — it does not fail silently or fall back to defaults in production.
    `DeterministicVerificationAgent` — a policy-gated, deterministically
    seeded **simulation** of recovery execution (never live), wired into the
    CLI (`recoverai recover`) and dashboard, with its own evaluation
-   harness. `--live` is rejected outright; there is no hidden live path.
+   harness. (Live execution came later — see item 7.)
 5. ~~**Detection, Prioritization & Full Recovery Pipeline**~~ — ✅ done:
    deterministic `DeterministicDetectionAgent` and
    `DeterministicPrioritizationAgent` (no model, ever), a complete
@@ -904,25 +948,16 @@ problem — it does not fail silently or fall back to defaults in production.
    across CLI invocations — see `pnpm db:generate`/`pnpm db:migrate` in
    [§9](#9-local-development-setup). Swapping to Postgres later only needs a new
    `datasource` provider/`DATABASE_URL`, not a caller change.
-7. **Real recovery execution** — *partially done, deliberately paused
-   there.* The real senders now exist: `SmtpEmailProvider` (real email via
-   `nodemailer`) and `TwilioMessagingProvider` (real SMS/WhatsApp via
-   Twilio's REST API), both `RecoveryActionProvider` implementations in
-   `packages/integrations/src/notifications/`, alongside Razorpay's
-   `payment_link` action from roadmap item 9. Each is scoped to exactly
-   what its vendor can do without data this codebase doesn't have — a
-   saved payment token, a customer's real email/phone (`execute()`
-   requires the caller to supply one via `action.metadata`; nothing
-   invents one) — and each throws for action types it can't fulfill
-   rather than silently no-op'ing. **Not done, on purpose:** none of these
-   are wired into `RecoveryAgent`/`RecoveryPipeline`, `SimulatedRecoveryAgent`
-   still hardcodes `RecoveryExecutionSimulator`, and there is still no
-   human-approval mechanism — every strategy that `requiresHumanApproval`
-   still resolves to `pending`, never a real action. Turning today's
-   `pending` into a real, audited action means designing an approval
-   workflow and consciously widening the `simulationMode: true`
-   type/policy/schema gates described in [§8](#8-agent-architecture) —
-   a deliberate, security-relevant decision this repo has not made yet.
+7. ~~**Real recovery execution**~~ — ✅ done, operator-initiated only:
+   `recoverai recover --live` runs `LiveRecoveryAgent`, which sends a
+   policy-allowed action to a real provider — Razorpay payment links
+   (`RazorpayRecoveryActionProvider`) or SMTP email (`SmtpEmailProvider`).
+   Approval-gated strategies wait for `recoverai approve <executionId>`
+   (re-runs the pipeline, refuses if the strategy changed, audits the
+   approver); `recoverai check <executionId>` asks the provider whether
+   the customer paid and only then records real recovered revenue. Live
+   `auto_retry` stays blocked (no saved payment tokens), Twilio isn't
+   mapped to any strategy, and the batch pipeline/dashboard stay simulated.
 8. ~~**Full dashboard data wiring**~~ — ✅ done: `apps/web/lib/*` reads
    transactions from the same `createPrismaDatabase()` store the CLI
    writes to (via the shared `loadPersistedTransactions()` helper in
@@ -942,23 +977,24 @@ problem — it does not fail silently or fall back to defaults in production.
    (`packages/integrations/src/razorpay/`) make real REST calls against
    Razorpay's Orders/Payments/Payment Links API — no changes were needed
    to the domain layer or agents, exactly the interface boundary that
-   already let `RecoveryExecutionSimulator` stand in. `charge()` creates
+   already let `RecoveryExecutionSimulator` stand in. Payment links are
+   reachable through `recover --live` (roadmap item 7). `charge()` creates
    a real Order and always reports `succeeded: false` (Razorpay has no
    server-initiated charge without a saved payment token this codebase
    never stores); `getChargeStatus()`/payment-link `verify()` report
-   whatever Razorpay's API actually says. **Not done:** wiring either
-   class into `RecoveryPipeline`/`recoverai recover`/`pipeline run` —
-   those remain hardwired to the simulator, so this is real, tested,
-   unreachable-by-default infrastructure, not a live path. Untested
+   whatever Razorpay's API actually says. Untested
    against an actual Razorpay account (no credentials available); tests
    mock `fetch` rather than hitting the network. See
    [`RazorpayCredentials`](./packages/integrations/src/razorpay/razorpay-config.ts)
    /`RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`.
-10. **Metrics & evaluation at the real-recovery layer** — once §7 and
-    real-provider *pipeline wiring* exist, measure real recovery-agent
-    performance against ground truth, extending (not replacing) the
-    simulation-based evaluation harnesses already in place for diagnosis,
-    strategy, and simulated recovery.
+10. **Metrics & evaluation at the real-recovery layer** — *started*:
+    `recoverai report` adds a "LIVE RECOVERY" section counting dispatched,
+    approval-pending, customer-pending, provider-confirmed and failed live
+    actions, confirmed recovered revenue and the confirmation rate — real
+    numbers, kept apart from the simulated portfolio figures. **Still
+    needed:** real outcomes. Nothing has been run against a live Razorpay
+    or SMTP account yet, so there's no ground truth to compare the
+    simulation's predicted success rates against.
 
 ## License
 

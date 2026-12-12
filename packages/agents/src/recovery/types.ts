@@ -3,15 +3,19 @@ import type { Diagnosis } from "../diagnosis/schema.js";
 import type { StrategyDecision } from "../strategy/schema.js";
 
 /**
- * Every field here is fixed at `true`/absent-by-default so that
- * constructing a "live" execution context requires deliberately widening
- * the type — there is no code path in this phase that can accidentally
- * produce one. See docs/agent-architecture.md's simulation-only boundary.
+ * `simulationMode` is `true` everywhere except an explicit, operator-run
+ * live command (`recoverai recover --live`, `recoverai approve`) —
+ * `RecoveryPipeline`, the batch pipeline, and the dashboard always pass
+ * `true`. A live request is only ever executed by `LiveRecoveryAgent`.
  */
 export interface RecoveryExecutionContext {
-  readonly simulationMode: true;
+  readonly simulationMode: boolean;
   /** Optional explicit seed override for reproducibility (e.g. the CLI's `--seed`); defaults to a seed derived from transactionId + strategy + action when omitted. */
   readonly seed?: string;
+  /** Who approved this execution (set only by `recoverai approve`). Without it, a strategy that `requiresHumanApproval` resolves to `pending`. */
+  readonly approvedBy?: string;
+  /** Reuse an existing execution id — `recoverai approve` resumes a pending execution rather than starting a new one. */
+  readonly executionId?: string;
 }
 
 /**

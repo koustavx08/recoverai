@@ -14,11 +14,15 @@ import type { Database } from "@recoverai/database";
  *
  * The shared password is intentionally simple and documented in
  * `.env.example` / README: this is a demo/portfolio project, not a
- * multi-tenant SaaS with self-serve signup. A real deployment should
- * replace this seeding with a real account-provisioning flow and delete
- * this file.
+ * multi-tenant SaaS with self-serve signup. Real accounts are provisioned
+ * with `recoverai user add` / `recoverai user reset-password`.
  */
 export const DEMO_USER_PASSWORD = process.env.DEMO_USER_PASSWORD ?? "recoverai-demo";
+
+/** Production never gets demo logins with the well-known default password — only when DEMO_USER_PASSWORD is set explicitly. Real accounts: `recoverai user add`. */
+export function shouldSeedDemoUsers(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV !== "production" || Boolean(env.DEMO_USER_PASSWORD);
+}
 
 export const DEMO_USERS = [
   { email: "aurora@recoverai.dev", merchantId: "mer_aurora_retail" },
@@ -28,7 +32,7 @@ export const DEMO_USERS = [
 let seeded = false;
 
 export async function ensureDemoUsersSeeded(db: Database): Promise<void> {
-  if (seeded) return;
+  if (seeded || !shouldSeedDemoUsers()) return;
 
   for (const demo of DEMO_USERS) {
     const existing = await db.users.findByEmail(demo.email);

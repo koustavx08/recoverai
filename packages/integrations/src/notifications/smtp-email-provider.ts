@@ -61,6 +61,7 @@ export class SmtpEmailProvider implements RecoveryActionProvider {
       actionId: action.id,
       transactionId: action.transactionId,
       succeeded,
+      providerReference: succeeded ? info.messageId : undefined,
       notes: succeeded
         ? `Email accepted by SMTP server for delivery to ${to} (messageId: ${info.messageId}).`
         : `SMTP server did not accept ${to} for delivery.`,

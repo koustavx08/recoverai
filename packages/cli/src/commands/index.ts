@@ -6,3 +6,7 @@ export * from "./recover.js";
 export * from "./report.js";
 export * from "./agent.js";
 export * from "./pipeline.js";
+export * from "./approve.js";
+export * from "./check.js";
+export * from "./user.js";
+export * from "./audit.js";

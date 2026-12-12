@@ -139,6 +139,12 @@ model AuditEvent {
   summary       String
   data          String?
   occurredAt    String
+  /** Append order. Null only for events written before the hash chain existed. */
+  seq           Int?    @unique
+  /** `hash` of the previous event in `seq` order (or the genesis value). */
+  prevHash      String?
+  /** sha256 over prevHash + this event's content — see src/prisma/audit-chain.ts. */
+  hash          String?
 
   @@index([merchantId])
 }

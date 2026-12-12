@@ -86,10 +86,30 @@ describe("verifyRecoveryExecution", () => {
     expect(verification.verified).toBe(false);
   });
 
-  it("enforces simulationMode must be true", () => {
-    const verification = verifyRecoveryExecution(result({ simulationMode: false as true }));
+  it("rejects a live success that names no provider or providerReference", () => {
+    const verification = verifyRecoveryExecution(result({ simulationMode: false }));
     expect(verification.verified).toBe(false);
-    expect(verification.reasons.some((r) => r.includes("simulationMode"))).toBe(true);
+    expect(verification.reasons.some((r) => r.includes("provider"))).toBe(true);
+    expect(verification.reasons.some((r) => r.includes("providerReference"))).toBe(true);
+  });
+
+  it("verifies a live success confirmed against a provider reference", () => {
+    const verification = verifyRecoveryExecution(
+      result({ simulationMode: false, metadata: { provider: "razorpay", providerReference: "plink_1" } }),
+    );
+    expect(verification.verified).toBe(true);
+  });
+
+  it("verifies a live dispatch awaiting the customer (pending, zero recovered)", () => {
+    const verification = verifyRecoveryExecution(
+      result({
+        simulationMode: false,
+        outcome: "pending",
+        recoveredAmount: { amount: 0, currency: "INR" },
+        metadata: { provider: "razorpay", providerReference: "plink_1" },
+      }),
+    );
+    expect(verification.verified).toBe(true);
   });
 
   it("carries executionId and transactionId through to the verification result", () => {

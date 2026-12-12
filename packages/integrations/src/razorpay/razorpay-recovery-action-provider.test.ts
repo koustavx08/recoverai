@@ -44,10 +44,23 @@ describe("RazorpayRecoveryActionProvider", () => {
 
       expect(result.succeeded).toBe(false);
       expect(result.notes).toContain("https://rzp.io/i/abc");
+      expect(result.providerReference).toBeTruthy();
       expect(fetchMock).toHaveBeenCalledWith(
         "https://api.razorpay.com/v1/payment_links",
         expect.objectContaining({ method: "POST" }),
       );
+    });
+
+    it("asks Razorpay to email the link when a recipient email is given", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ id: "plink_9", short_url: "https://rzp.io/i/x", status: "created", amount: 100, currency: "INR" })),
+      );
+
+      await provider.execute(paymentLinkAction({ amount: 100, currency: "INR", recipientEmail: "c@example.com" }));
+
+      const body = JSON.parse(String((fetchMock.mock.calls[0]?.[1] as RequestInit).body)) as Record<string, unknown>;
+      expect(body.customer).toEqual({ email: "c@example.com" });
+      expect(body.notify).toEqual({ email: true });
     });
 
     it("throws for action types Razorpay can't fulfill rather than pretending to act", async () => {
@@ -78,7 +91,7 @@ describe("RazorpayRecoveryActionProvider", () => {
         ),
       );
 
-      const result = await provider.verify(paymentLinkAction({ razorpayPaymentLinkId: "plink_1" }));
+      const result = await provider.verify(paymentLinkAction({ providerReference: "plink_1" }));
       expect(result.succeeded).toBe(true);
       expect(result.recoveredAmount).toEqual({ amount: 50_000, currency: "INR" });
     });
@@ -91,13 +104,13 @@ describe("RazorpayRecoveryActionProvider", () => {
         ),
       );
 
-      const result = await provider.verify(paymentLinkAction({ razorpayPaymentLinkId: "plink_1" }));
+      const result = await provider.verify(paymentLinkAction({ providerReference: "plink_1" }));
       expect(result.succeeded).toBe(false);
       expect(result.recoveredAmount).toBeUndefined();
     });
 
-    it("throws when razorpayPaymentLinkId is missing from metadata", async () => {
-      await expect(provider.verify(paymentLinkAction())).rejects.toThrow(/razorpayPaymentLinkId/);
+    it("throws when providerReference is missing from metadata", async () => {
+      await expect(provider.verify(paymentLinkAction())).rejects.toThrow(/providerReference/);
       expect(fetchMock).not.toHaveBeenCalled();
     });
   });

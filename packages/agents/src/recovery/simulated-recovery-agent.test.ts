@@ -190,4 +190,12 @@ describe("SimulatedRecoveryAgent", () => {
     const agent = new SimulatedRecoveryAgent({ simulationProvider: new StubSimulationProvider(true) });
     expect(agent.id).toBe("recovery-agent");
   });
+  it("never simulates a live request — blocks it instead", async () => {
+    const simulated = new SimulatedRecoveryAgent({ simulationProvider: new StubSimulationProvider(true) });
+    const { result } = await simulated.executeRecovery(request({ executionContext: { simulationMode: false } }), {
+      logger: noopLogger,
+    });
+    expect(result.outcome).toBe("blocked");
+    expect(result.recoveredAmount.amount).toBe(0);
+  });
 });

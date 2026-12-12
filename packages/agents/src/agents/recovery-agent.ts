@@ -4,8 +4,8 @@ import type { AgentContext } from "./types.js";
 
 export interface RecoveryExecutionMeta {
   readonly latencyMs: number;
-  /** Literal `true` in this phase — see docs/agent-architecture.md's simulation-only boundary. */
-  readonly simulationMode: true;
+  /** `false` only for a `LiveRecoveryAgent` run. */
+  readonly simulationMode: boolean;
 }
 
 export interface RecoveryExecutionOutcome {
@@ -15,11 +15,10 @@ export interface RecoveryExecutionOutcome {
 
 /**
  * Stage 5: turns a validated `StrategyDecision` into a bounded, policy-
- * checked recovery attempt. In this phase every execution is a simulation —
- * see `../recovery/` for the concrete `SimulatedRecoveryAgent`
- * implementation. Never executes a real payment, message, or retry; never
- * bypasses `RecoveryExecutionPolicy`; never claims money was recovered
- * before independent verification (`VerificationAgent`).
+ * checked recovery attempt — see `../recovery/` for `SimulatedRecoveryAgent`
+ * (default everywhere) and `LiveRecoveryAgent` (explicit operator-run live
+ * commands only). Never bypasses `RecoveryExecutionPolicy`; never claims
+ * money was recovered before independent verification (`VerificationAgent`).
  */
 export interface RecoveryAgent {
   readonly id: string;

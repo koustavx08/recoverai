@@ -9,6 +9,9 @@ import type {
 } from "@recoverai/core";
 import type { AuditEvent as AuditEventRow, PrismaClient } from "@prisma/client";
 import { decodeMetadata, encodeMetadata } from "./mappers.js";
+import { AUDIT_CHAIN_GENESIS, hashAuditEvent } from "./audit-chain.js";
+
+const MAX_APPEND_ATTEMPTS = 8;
 
 function toDomain(row: AuditEventRow): AuditEvent {
   return {
@@ -28,8 +31,9 @@ function toDomain(row: AuditEventRow): AuditEvent {
 
 /**
  * Audit events are append-only: this repository intentionally has no
- * update or delete operation, mirroring the immutability guarantee the
- * in-memory implementation provides.
+ * update or delete operation, and every event is hash-chained to the one
+ * before it so an edit or deletion made directly in the database is
+ * detectable (`verifyAuditChain`).
  */
 export class PrismaAuditEventRepository implements AuditEventRepository {
   constructor(private readonly client: PrismaClient) {}
@@ -42,19 +46,44 @@ export class PrismaAuditEventRepository implements AuditEventRepository {
     return rows.map(toDomain);
   }
 
+  /**
+   * Appends to the hash chain: reads the current head and inserts the next
+   * `seq` in one transaction. `seq` is unique, so two writers racing for the
+   * same slot can't fork the chain — the loser retries against the new head.
+   */
   async append(event: AuditEvent): Promise<void> {
-    await this.client.auditEvent.create({
-      data: {
-        id: event.id,
-        type: event.type,
-        merchantId: event.merchantId,
-        transactionId: event.transactionId ?? null,
-        actorType: event.actorType,
-        actorId: event.actorId,
-        summary: event.summary,
-        data: encodeMetadata(event.data),
-        occurredAt: event.occurredAt,
-      },
-    });
+    const content = {
+      id: event.id,
+      type: event.type,
+      merchantId: event.merchantId,
+      transactionId: event.transactionId ?? null,
+      actorType: event.actorType,
+      actorId: event.actorId,
+      summary: event.summary,
+      data: encodeMetadata(event.data),
+      occurredAt: event.occurredAt,
+    };
+
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.client.$transaction(async (tx) => {
+          const head = await tx.auditEvent.findFirst({
+            where: { seq: { not: null } },
+            orderBy: { seq: "desc" },
+            select: { seq: true, hash: true },
+          });
+          const seq = (head?.seq ?? 0) + 1;
+          const prevHash = head?.hash ?? AUDIT_CHAIN_GENESIS;
+          await tx.auditEvent.create({
+            data: { ...content, seq, prevHash, hash: hashAuditEvent(content, seq, prevHash) },
+          });
+        });
+        return;
+      } catch (error) {
+        // Lost a race for `seq` (unique violation) or hit SQLite's write lock.
+        if (attempt >= MAX_APPEND_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 10 * attempt + Math.random() * 20));
+      }
+    }
   }
 }

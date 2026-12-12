@@ -1,6 +1,6 @@
 import type { NormalizedTransaction } from "@recoverai/analysis";
 import { BatchRecoveryPipeline, RecoveryPipeline, type PipelineResult } from "@recoverai/agents";
-import { createPrismaDatabase } from "@recoverai/database";
+import { createPrismaDatabase, verifyAuditChain, type AuditChainReport } from "@recoverai/database";
 import { brand, type AuditEvent, type Logger, type MerchantId } from "@recoverai/core";
 import {
   buildFactsList,
@@ -166,6 +166,31 @@ export async function loadAuditTrail(merchantId: MerchantId): Promise<AuditTrail
     const sorted = [...events].sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : -1));
 
     return { file: PERSISTED_SOURCE_LABEL, events: sorted };
+  } catch {
+    return null;
+  }
+}
+
+/** Newest recorded events shown per page — the full log stays in the database. */
+export const RECORDED_EVENTS_LIMIT = 200;
+
+export interface RecordedAuditView {
+  readonly events: readonly AuditEvent[];
+  readonly total: number;
+  readonly chain: AuditChainReport;
+}
+
+/**
+ * Server-only: the merchant's events actually written to the durable,
+ * hash-chained store (CLI runs, approvals, sign-ins), newest first, plus
+ * whether the chain still verifies. Read-only — a page view writes nothing.
+ */
+export async function loadRecordedAuditEvents(merchantId: MerchantId): Promise<RecordedAuditView | null> {
+  try {
+    const db = createPrismaDatabase();
+    const all = await db.auditEvents.findByMerchant(merchantId);
+    const events = [...all].reverse().slice(0, RECORDED_EVENTS_LIMIT);
+    return { events, total: all.length, chain: await verifyAuditChain() };
   } catch {
     return null;
   }

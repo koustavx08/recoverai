@@ -4,7 +4,9 @@ import { recoverOptionsSchema, runRecover } from "../services/index.js";
 
 export function recoverCommand(): Command {
   return new Command("recover")
-    .description("Run a SIMULATED recovery execution for a transaction — no real payment action occurs")
+    .description(
+      "Run a recovery execution for a transaction — SIMULATED by default; --live calls a real provider",
+    )
     .requiredOption("-t, --transaction <id>", "transaction id to recover")
     .option(
       "-f, --file <path>",
@@ -17,8 +19,9 @@ export function recoverCommand(): Command {
     )
     .option(
       "--live",
-      "rejected — live recovery execution is not implemented; this command only ever runs in simulation mode",
+      "execute through a real provider (Razorpay payment link / SMTP email) — needs RAZORPAY_* or SMTP_* set; approval-gated strategies wait for `recoverai approve`",
     )
+    .option("--email <address>", "customer email for a live payment link or email (used for this run only, never stored)")
     .action(async (rawOptions: unknown) => {
       const options = parseOptions(recoverOptionsSchema, rawOptions);
       const result = await runRecover(options, new CliLogger());

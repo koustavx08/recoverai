@@ -1,0 +1,75 @@
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { brand, type AuditEvent } from "@recoverai/core";
+import { PrismaAuditEventRepository } from "./audit-event-repository.js";
+import { verifyAuditChain } from "./audit-chain.js";
+
+// Tampering happens on a throwaway copy of the migrated dev.db, never dev.db itself.
+const DEV_DB = path.resolve(
+  fileURLToPath(new URL("../../prisma/dev.db", import.meta.url)),
+);
+const dir = mkdtempSync(path.join(tmpdir(), "recoverai-audit-chain-"));
+const client = new PrismaClient({
+  datasourceUrl: `file:${path.join(dir, "chain.db").replaceAll("\\", "/")}`,
+});
+const repo = new PrismaAuditEventRepository(client);
+
+function event(n: number): AuditEvent {
+  return {
+    id: brand(`chain_evt_${n}`),
+    type: "system_error",
+    merchantId: brand("mer_chain"),
+    actorType: "system",
+    actorId: "test",
+    summary: `event ${n}`,
+    data: { n },
+    occurredAt: brand(new Date(2026, 0, 1, 0, 0, n).toISOString()),
+  };
+}
+
+beforeAll(async () => {
+  copyFileSync(DEV_DB, path.join(dir, "chain.db"));
+  await client.auditEvent.deleteMany({});
+});
+
+afterAll(async () => {
+  await client.$disconnect();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("audit hash chain", () => {
+  it("verifies a chain built by sequential and concurrent appends", async () => {
+    for (let n = 1; n <= 3; n++) await repo.append(event(n));
+    await Promise.all(Array.from({ length: 10 }, (_, i) => repo.append(event(100 + i))));
+
+    const report = await verifyAuditChain(client);
+    expect(report).toMatchObject({ verified: true, checked: 13, legacyUnchained: 0 });
+    expect(report.headHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("detects an edited event", async () => {
+    const original = await client.auditEvent.findUniqueOrThrow({ where: { seq: 2 } });
+    await client.auditEvent.update({ where: { seq: 2 }, data: { summary: "rewritten" } });
+
+    const report = await verifyAuditChain(client);
+    expect(report).toMatchObject({ verified: false, brokenAtSeq: 2 });
+    expect(report.reason).toMatch(/edited/);
+
+    await client.auditEvent.update({
+      where: { seq: 2 },
+      data: { summary: original.summary },
+    });
+    expect((await verifyAuditChain(client)).verified).toBe(true);
+  });
+
+  it("detects a deleted event", async () => {
+    await client.auditEvent.delete({ where: { seq: 3 } });
+    const report = await verifyAuditChain(client);
+    expect(report).toMatchObject({ verified: false, brokenAtSeq: 4 });
+    expect(report.reason).toMatch(/missing/);
+  });
+});

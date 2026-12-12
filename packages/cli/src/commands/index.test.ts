@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   agentCommand,
   analyzeCommand,
+  approveCommand,
+  checkCommand,
   ingestCommand,
   initCommand,
   pipelineCommand,
   recoverCommand,
   reportCommand,
   simulateCommand,
+  auditCommand,
+  userCommand,
 } from "./index.js";
 
 describe("CLI command registration", () => {
@@ -17,9 +21,13 @@ describe("CLI command registration", () => {
     analyze: analyzeCommand,
     simulate: simulateCommand,
     recover: recoverCommand,
+    approve: approveCommand,
+    check: checkCommand,
     report: reportCommand,
     agent: agentCommand,
     pipeline: pipelineCommand,
+    user: userCommand,
+    audit: auditCommand,
   };
 
   for (const [name, build] of Object.entries(builders)) {

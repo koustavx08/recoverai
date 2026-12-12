@@ -13,9 +13,21 @@ import type {
   StrategyExecutionMeta,
 } from "@recoverai/agents";
 import type { FailureReasonCode, Money, PaymentMethod } from "@recoverai/core";
+import type { LiveRecoveryMetrics } from "./report-service.js";
 
 export type CommandName =
-  "init" | "ingest" | "analyze" | "simulate" | "recover" | "report" | "agent" | "pipeline";
+  | "init"
+  | "ingest"
+  | "analyze"
+  | "simulate"
+  | "recover"
+  | "approve"
+  | "check"
+  | "report"
+  | "agent"
+  | "pipeline"
+  | "user"
+  | "audit";
 
 export interface NotImplementedResult {
   readonly status: "not_implemented";
@@ -111,7 +123,7 @@ export interface AgentVerifiedResult {
 
 export interface RecoveredResult {
   readonly status: "recovered";
-  readonly command: "recover";
+  readonly command: "recover" | "approve";
   readonly transactionId: string;
   readonly diagnosis: Diagnosis;
   readonly decision: StrategyDecision;
@@ -159,6 +171,7 @@ export interface ReportedResult {
   readonly command: "report";
   readonly file: string;
   readonly batch: BatchPipelineResult;
+  readonly live: LiveRecoveryMetrics;
   readonly format: "table" | "json";
 }
 

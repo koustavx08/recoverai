@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { brand } from "@recoverai/core";
 import type { RecoverySimulationProvider } from "@recoverai/integrations";
 import type {
   RecoveryAgent,
@@ -50,6 +52,10 @@ export class SimulatedRecoveryAgent implements RecoveryAgent {
   ): Promise<RecoveryExecutionOutcome> {
     const startedAt = Date.now();
     const now = new Date();
+    if (!request.executionContext.simulationMode) {
+      const reason = "SimulatedRecoveryAgent never runs a live request — use LiveRecoveryAgent.";
+      return this.finish(buildBlockedResult(request, brand(randomUUID()), reason, now), startedAt);
+    }
     const decision = canExecute(request);
 
     if (!decision.allowed) {

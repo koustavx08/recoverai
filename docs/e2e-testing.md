@@ -55,8 +55,9 @@ Covers:
   behavior
 - `recoverai recover --transaction <id> --json` — exits 0, `simulated:
   true`
-- `recoverai recover --transaction <id> --live` — **nonzero exit**,
-  rejected before any work runs, no report printed to stdout
+- `recoverai recover --transaction <id> --live` with no provider
+  credentials — **nonzero exit**, refused before any work runs, no report
+  printed to stdout
 
 **This requires `packages/cli/dist/index.js` to exist first.** Every
 test in this file is wrapped in `describe.skipIf(!CLI_BUILT)`, so a bare
@@ -77,7 +78,7 @@ pipeline E2E suite above.
 ## What's intentionally *not* here
 
 - **No CLI test for `--live` on `pipeline run`** — that command has no
-  `--live` flag to reject in the first place (see
+  `--live` flag at all (see
   `docs/security-model.md`, "CLI safety").
 - **No component-rendering E2E for the dashboard.** `apps/web` has no
   jsdom/`@testing-library/react` setup, and adding one wasn't judged

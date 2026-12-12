@@ -75,9 +75,9 @@ export type RecoveryActionStatus =
  * reached, requires human approval it doesn't have); `not_executed` means
  * the strategy itself calls for no action (e.g. `no_action`); `pending`
  * means the action was handed off for a human step (e.g. a manual
- * follow-up) and has no resolved success/failure yet. Every execution in
- * the current phase is a simulation — see `RecoveryExecutionResult.
- * simulationMode` — never a real payment action.
+ * follow-up, or a dispatched live payment link awaiting the customer) and
+ * has no resolved success/failure yet. See `RecoveryExecutionResult.
+ * simulationMode` for whether an execution was simulated or live.
  */
 export type RecoveryOutcome = "success" | "failure" | "pending" | "blocked" | "not_executed";
 
@@ -99,8 +99,12 @@ export type AuditEventType =
   | "recovery_verified"
   | "agent_decision_recorded"
   | "system_error"
+  | "recovery_approved"
   | "user_signed_in"
-  | "user_sign_in_failed";
+  | "user_sign_in_failed"
+  | "user_signed_out"
+  | "user_created"
+  | "user_password_reset";
 
 /** Actor that initiated an auditable event. */
 export type ActorType = "system" | "agent" | "user" | "webhook";

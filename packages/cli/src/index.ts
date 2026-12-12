@@ -3,12 +3,16 @@ import { Command } from "commander";
 import {
   agentCommand,
   analyzeCommand,
+  approveCommand,
+  auditCommand,
+  checkCommand,
   ingestCommand,
   initCommand,
   pipelineCommand,
   recoverCommand,
   reportCommand,
   simulateCommand,
+  userCommand,
 } from "./commands/index.js";
 import { CliValidationError } from "./utils/index.js";
 
@@ -26,9 +30,13 @@ program.addCommand(ingestCommand());
 program.addCommand(analyzeCommand());
 program.addCommand(simulateCommand());
 program.addCommand(recoverCommand());
+program.addCommand(approveCommand());
+program.addCommand(checkCommand());
 program.addCommand(reportCommand());
 program.addCommand(agentCommand());
 program.addCommand(pipelineCommand());
+program.addCommand(userCommand());
+program.addCommand(auditCommand());
 
 /**
  * `DEBUG=1`/`DEBUG=true` (any Node convention already familiar to CLI

@@ -317,7 +317,51 @@ const OUTCOME_LABELS: Readonly<Record<string, string>> = {
   not_executed: "NOT EXECUTED",
 };
 
+const LIVE_OUTCOME_LABELS: Readonly<Record<string, string>> = {
+  failure: "FAILURE (provider did not dispatch)",
+  pending: "PENDING",
+  blocked: "BLOCKED (policy)",
+  not_executed: "NOT EXECUTED",
+};
+
+function printLiveRecovery(result: RecoveredResult): void {
+  const { execution, verification, decision } = result;
+  const meta = execution.metadata;
+  const out: string[] = [];
+
+  out.push("RECOVERY EXECUTION");
+  out.push("");
+  out.push("Mode:");
+  out.push("  LIVE — real provider call");
+  out.push("");
+  out.push(line("Transaction:", result.transactionId, 22));
+  out.push(line("Strategy:", decision.strategy, 22));
+  out.push(line("Action:", execution.action, 22));
+  out.push(line("Outcome:", LIVE_OUTCOME_LABELS[execution.outcome] ?? execution.outcome, 22));
+  if (execution.blockedReason) out.push(line("Blocked reason:", execution.blockedReason, 22));
+  if (meta.awaitingApproval === true) out.push(`  Awaiting approval: recoverai approve ${execution.executionId}`);
+  if (typeof meta.provider === "string") out.push(line("Provider:", meta.provider, 22));
+  if (typeof meta.providerReference === "string") out.push(line("Reference:", meta.providerReference, 22));
+  if (typeof meta.notes === "string") out.push(line("Provider notes:", meta.notes, 22));
+  if (typeof meta.error === "string") out.push(line("Provider error:", meta.error, 22));
+  out.push("");
+  out.push(`Verification: ${verification.verified ? "PASSED" : "FAILED"}`);
+  for (const reason of verification.reasons) out.push(`  - ${reason}`);
+  out.push("");
+  out.push(`Audit: executionId=${execution.executionId}`);
+  if (meta.awaitingCustomer === true) {
+    out.push("");
+    out.push(`Nothing is recovered yet. Run \`recoverai check ${execution.executionId}\` to ask the provider whether the customer paid.`);
+  }
+
+  console.info(out.join("\n"));
+}
+
 export function printRecovery(result: RecoveredResult): void {
+  if (!result.execution.simulationMode) {
+    printLiveRecovery(result);
+    return;
+  }
   const { execution, verification, decision } = result;
   const out: string[] = [];
 
@@ -336,6 +380,7 @@ export function printRecovery(result: RecoveredResult): void {
   out.push("Execution:");
   out.push(line("Outcome:", OUTCOME_LABELS[execution.outcome] ?? execution.outcome, 22));
   if (execution.blockedReason) out.push(line("Blocked reason:", execution.blockedReason, 22));
+  if (execution.metadata.awaitingApproval === true) out.push(`  Approve with: recoverai approve ${execution.executionId}`);
   out.push("");
 
   if (execution.outcome === "success") {
@@ -370,7 +415,7 @@ export function printRecoveryJson(result: RecoveredResult): void {
         execution: result.execution,
         executionMeta: result.executionMeta,
         verification: result.verification,
-        simulated: true,
+        simulated: result.execution.simulationMode,
       },
       null,
       2,
@@ -724,13 +769,27 @@ export function printPipelineBatchJson(result: PipelineBatchResult): void {
 }
 
 export function printReportTable(result: ReportedResult): void {
-  console.info(
-    buildBatchReportLines("RECOVERAI REVENUE RECOVERY REPORT", result.file, result.batch).join("\n"),
-  );
+  const out = buildBatchReportLines("RECOVERAI REVENUE RECOVERY REPORT", result.file, result.batch);
+  const { live } = result;
+  if (live.dispatched + live.awaitingApproval + live.failed > 0) {
+    out.push("");
+    out.push(SEPARATOR);
+    out.push("");
+    out.push("LIVE RECOVERY (provider-confirmed, real money)");
+    out.push("");
+    out.push(line("Dispatched:", formatCount(live.dispatched), 22));
+    out.push(line("Awaiting approval:", formatCount(live.awaitingApproval), 22));
+    out.push(line("Awaiting customer:", formatCount(live.awaitingCustomer), 22));
+    out.push(line("Confirmed paid:", formatCount(live.confirmed), 22));
+    out.push(line("Provider failures:", formatCount(live.failed), 22));
+    out.push(line("Recovered:", formatMoney(live.confirmedRecoveredAmount), 22));
+    out.push(line("Confirmation rate:", `${live.confirmationRate.toFixed(1)}%`, 22));
+  }
+  console.info(out.join("\n"));
 }
 
 export function printReportJson(result: ReportedResult): void {
-  console.info(JSON.stringify({ file: result.file, batch: result.batch, simulated: true }, null, 2));
+  console.info(JSON.stringify({ file: result.file, batch: result.batch, simulated: true, live: result.live }, null, 2));
 }
 
 export function printSimulate(result: SimulatedResult): void {

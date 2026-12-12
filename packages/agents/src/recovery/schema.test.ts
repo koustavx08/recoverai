@@ -44,8 +44,12 @@ describe("recoveryExecutionPlanSchema", () => {
     expect(() => recoveryExecutionPlanSchema.parse({ ...validPlan(), strategy: "refund_now" })).toThrow();
   });
 
-  it("rejects simulationMode: false", () => {
-    expect(() => recoveryExecutionPlanSchema.parse({ ...validPlan(), simulationMode: false })).toThrow();
+  it("accepts a live plan (simulationMode: false)", () => {
+    expect(() => recoveryExecutionPlanSchema.parse({ ...validPlan(), simulationMode: false })).not.toThrow();
+  });
+
+  it("rejects a non-boolean simulationMode", () => {
+    expect(() => recoveryExecutionPlanSchema.parse({ ...validPlan(), simulationMode: "no" })).toThrow();
   });
 });
 
@@ -62,8 +66,9 @@ describe("recoveryExecutionResultSchema", () => {
     expect(() => recoveryExecutionResultSchema.parse({ ...validResult(), action: "wire_transfer" })).toThrow();
   });
 
-  it("rejects simulationMode: false", () => {
-    expect(() => recoveryExecutionResultSchema.parse({ ...validResult(), simulationMode: false })).toThrow();
+  it("rejects a missing simulationMode", () => {
+    const { simulationMode: _drop, ...rest } = validResult();
+    expect(() => recoveryExecutionResultSchema.parse(rest)).toThrow();
   });
 
   it("rejects a missing executionId", () => {

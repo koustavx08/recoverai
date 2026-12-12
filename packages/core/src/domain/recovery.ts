@@ -41,6 +41,8 @@ export interface RecoveryResult {
   /** Amount actually recovered, if any. Absent while unverified. */
   readonly recoveredAmount?: Money;
   readonly verifiedAt?: ISODateString;
+  /** Provider's id for what it dispatched (payment link id, message id/sid). Present only when something was actually dispatched; `verify()` reads it back from `RecoveryAction.metadata.providerReference`. */
+  readonly providerReference?: string;
   /** Free-text notes, e.g. provider response summary or failure detail. */
   readonly notes?: string;
 }

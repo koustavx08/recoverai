@@ -76,4 +76,22 @@ describe("loadConfig", () => {
       keySecret: "rzp_test_secret",
     });
   });
+  it("builds smtp config only when every SMTP_* variable is set", () => {
+    expect(loadConfig(BASE_ENV).smtp).toBeUndefined();
+    const smtp = loadConfig({
+      ...BASE_ENV,
+      SMTP_HOST: "smtp.example.com",
+      SMTP_PORT: "587",
+      SMTP_USER: "u",
+      SMTP_PASSWORD: "p",
+      SMTP_FROM: "Recovery <r@example.com>",
+    } as unknown as NodeJS.ProcessEnv).smtp;
+    expect(smtp).toEqual({ host: "smtp.example.com", port: 587, user: "u", password: "p", fromAddress: "Recovery <r@example.com>" });
+  });
+
+  it("throws when only some SMTP_* variables are set", () => {
+    expect(() => loadConfig({ ...BASE_ENV, SMTP_HOST: "smtp.example.com" } as unknown as NodeJS.ProcessEnv)).toThrow(
+      ConfigValidationError,
+    );
+  });
 });

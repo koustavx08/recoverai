@@ -71,21 +71,22 @@ export class TwilioMessagingProvider implements RecoveryActionProvider {
       actionId: action.id,
       transactionId: action.transactionId,
       succeeded,
+      providerReference: succeeded ? message.sid : undefined,
       notes: `Twilio message ${message.sid} dispatch status: ${message.status}.`,
     };
   }
 
   /**
-   * Requires `action.metadata.twilioMessageSid` — the `sid` returned by
-   * `execute()` — to already have been persisted onto the action; this
+   * Requires `action.metadata.providerReference` — the sid `execute()`
+   * returned — to already have been persisted onto the action; this
    * provider has no independent way to rediscover which message belongs
    * to which action.
    */
   async verify(action: RecoveryAction): Promise<RecoveryResult> {
-    const messageSid = action.metadata?.twilioMessageSid;
+    const messageSid = action.metadata?.providerReference;
     if (typeof messageSid !== "string") {
       throw new Error(
-        "TwilioMessagingProvider.verify requires action.metadata.twilioMessageSid, set from the sid " +
+        "TwilioMessagingProvider.verify requires action.metadata.providerReference, set from the sid " +
           "returned by execute().",
       );
     }
@@ -97,6 +98,7 @@ export class TwilioMessagingProvider implements RecoveryActionProvider {
       actionId: action.id,
       transactionId: action.transactionId,
       succeeded,
+      providerReference: message.sid,
       notes: `Twilio message ${message.sid} status: ${message.status}.`,
     };
   }

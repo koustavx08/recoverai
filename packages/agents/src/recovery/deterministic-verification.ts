@@ -6,8 +6,9 @@ import type { RecoveryExecutionResult, RecoveryVerificationResult } from "./sche
  * completely separate from whatever code produced the result (Task 9:
  * "Verification must be independent from execution result formatting").
  * No LLM involved. Checks every "impossible state" the spec calls out
- * explicitly, plus the simulation-mode boundary this entire phase depends
- * on.
+ * explicitly, plus the live-execution rules:
+ * a live result must name its provider, and a live success must
+ * carry the provider reference it was confirmed against.
  */
 export function verifyRecoveryExecution(result: RecoveryExecutionResult): RecoveryVerificationResult {
   const reasons: string[] = [];
@@ -19,8 +20,14 @@ export function verifyRecoveryExecution(result: RecoveryExecutionResult): Recove
     reasons.push("transactionId is missing.");
   }
 
-  if (result.simulationMode !== true) {
-    reasons.push("simulationMode must be true — live execution is not supported in this phase.");
+  if (!result.simulationMode) {
+    const ranProvider = result.outcome === "success" || result.outcome === "failure";
+    if (ranProvider && typeof result.metadata.provider !== "string") {
+      reasons.push("live result does not name the provider that executed it.");
+    }
+    if (result.outcome === "success" && typeof result.metadata.providerReference !== "string") {
+      reasons.push('live outcome is "success" but has no providerReference to check it against.');
+    }
   }
 
   if (result.outcome === "success") {

@@ -7,3 +7,4 @@ export * from "./deterministic-execution.js";
 export * from "./deterministic-verification.js";
 export * from "./simulated-recovery-agent.js";
 export * from "./deterministic-verification-agent.js";
+export * from "./live-recovery-agent.js";

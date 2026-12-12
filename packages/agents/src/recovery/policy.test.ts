@@ -169,12 +169,44 @@ describe("canExecute", () => {
     expect(decision.plan.action).toBe("none");
   });
 
-  it("rejects a request whose executionContext isn't simulation mode", () => {
+  it("blocks a live retry — no saved payment token exists to charge", () => {
+    const decision = canExecute(request({ executionContext: { simulationMode: false } }));
+    expect(decision.allowed).toBe(false);
+    if (decision.allowed) throw new Error("expected blocked");
+    expect(decision.blockedReason).toMatch(/saved payment token/);
+  });
+
+  it("allows a live payment link, carrying simulationMode: false onto the plan", () => {
     const decision = canExecute(
-      // Constructing a non-simulation context requires bypassing the
-      // literal-true type (defense in depth), mirroring how a bug or a
-      // deserialized/untyped payload might reach this function.
-      request({ executionContext: { simulationMode: false as true } }),
+      request({
+        strategyDecision: strategyDecision({ strategy: "send_payment_link" }),
+        executionContext: { simulationMode: false },
+      }),
+    );
+    if (!decision.allowed) throw new Error("expected allowed");
+    expect(decision.plan.simulationMode).toBe(false);
+    expect(decision.plan.action).toBe("payment_link");
+  });
+
+  it("clears approvalRequired once approvedBy is set, and reuses a given executionId", () => {
+    const decision = canExecute(
+      request({
+        strategyDecision: strategyDecision({ strategy: "manual_followup", requiresHumanApproval: true }),
+        executionContext: { simulationMode: true, approvedBy: "ops@merchant", executionId: "exec_resume" },
+      }),
+    );
+    if (!decision.allowed) throw new Error("expected allowed");
+    expect(decision.plan.approvalRequired).toBe(false);
+    expect(decision.plan.executionId).toBe("exec_resume");
+    expect(decision.plan.constraints).toContain("Approved by ops@merchant.");
+  });
+
+  it("still blocks manual_review even when approved", () => {
+    const decision = canExecute(
+      request({
+        strategyDecision: strategyDecision({ strategy: "manual_review", requiresHumanApproval: true }),
+        executionContext: { simulationMode: false, approvedBy: "ops@merchant" },
+      }),
     );
     expect(decision.allowed).toBe(false);
   });

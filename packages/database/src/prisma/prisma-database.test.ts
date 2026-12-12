@@ -21,13 +21,14 @@ describe("createPrismaDatabase", () => {
   const merchantId = brand<string, "MerchantId">("prisma_test_mer_1");
   const customerId = brand<string, "CustomerId">("prisma_test_cus_1");
   const recoveryActionId = brand<string, "RecoveryActionId">("prisma_test_action_1");
-  const auditEventId = brand<string, "AuditEventId">("prisma_test_audit_1");
+  // Unique per run and never deleted: the audit log is a hash chain, and
+  // deleting a row would (correctly) break `verifyAuditChain` on dev.db.
+  const auditEventId = brand<string, "AuditEventId">(`prisma_test_audit_${Date.now()}`);
   const userId = brand<string, "UserId">("prisma_test_user_1");
 
   afterAll(async () => {
     const client = getPrismaClient();
     await client.user.deleteMany({ where: { id: userId } });
-    await client.auditEvent.deleteMany({ where: { id: auditEventId } });
     await client.recoveryAction.deleteMany({ where: { id: recoveryActionId } });
     await client.revenueRisk.deleteMany({ where: { transactionId } });
     await client.paymentAttempt.deleteMany({ where: { transactionId } });

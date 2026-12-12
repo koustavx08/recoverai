@@ -20,28 +20,21 @@ export type RecoveryPolicyDecision =
 
 /**
  * `RecoveryExecutionPolicy.canExecute()` — the single gate every recovery
- * attempt passes through before any simulation runs. Every check here is
+ * attempt passes through before anything (simulated or live) runs. Every check here is
  * deterministic and re-validates what upstream stages (Diagnosis, Strategy)
  * should have already guaranteed — defense in depth, never trusting that a
  * `RecoveryExecutionRequest` was necessarily built correctly by its caller.
- * The execution engine (`SimulatedRecoveryAgent`) must never override what
- * this returns.
+ * Neither execution engine (`SimulatedRecoveryAgent`, `LiveRecoveryAgent`)
+ * may override what this returns.
  */
 export function canExecute(request: RecoveryExecutionRequest): RecoveryPolicyDecision {
-  const executionId: RecoveryActionId = brand(randomUUID());
+  const executionId: RecoveryActionId = brand(request.executionContext.executionId ?? randomUUID());
   const { strategyDecision, diagnosis } = request;
   const strategy = strategyDecision.strategy;
   const action = mapStrategyToAction(strategy);
   const constraints: string[] = [];
 
-  if (!request.executionContext.simulationMode) {
-    return {
-      allowed: false,
-      executionId,
-      blockedReason: "Live execution is not implemented — this phase only supports simulation mode.",
-      constraints: [],
-    };
-  }
+  const { simulationMode, approvedBy } = request.executionContext;
 
   // manual_review is a decision to defer to a human, not an action to carry
   // out — it is never executed, simulated or otherwise.
@@ -73,10 +66,25 @@ export function canExecute(request: RecoveryExecutionRequest): RecoveryPolicyDec
     };
   }
 
-  if (strategyDecision.requiresHumanApproval) {
+  // A live retry needs a saved payment token to charge server-side, which
+  // RecoverAI never stores — refuse rather than pretend to retry.
+  if (!simulationMode && RETRY_ACTIONS.has(action)) {
+    return {
+      allowed: false,
+      executionId,
+      blockedReason:
+        "Live auto_retry is not possible — it needs a saved payment token, which RecoverAI never stores. Use a payment link instead.",
+      constraints: [],
+    };
+  }
+
+  const awaitingApproval = strategyDecision.requiresHumanApproval && !approvedBy;
+  if (awaitingApproval) {
     constraints.push(
-      "Strategy requires human approval — no automated approval mechanism exists in this phase, so this action is allowed to plan but will resolve as pending, not simulated to success/failure.",
+      "Strategy requires human approval — resolves as pending until approved (`recoverai approve <executionId>`).",
     );
+  } else if (strategyDecision.requiresHumanApproval) {
+    constraints.push(`Approved by ${approvedBy}.`);
   }
 
   if (action === "none") {
@@ -90,9 +98,9 @@ export function canExecute(request: RecoveryExecutionRequest): RecoveryPolicyDec
       transactionId: request.transactionId,
       strategy,
       action,
-      simulationMode: true,
+      simulationMode,
       constraints,
-      approvalRequired: strategyDecision.requiresHumanApproval,
+      approvalRequired: awaitingApproval,
     },
   };
 }

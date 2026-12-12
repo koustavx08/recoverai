@@ -65,3 +65,12 @@ describe("nextStateOnSuccess", () => {
     expect(nextStateOnSuccess()).toEqual({ failedLoginAttempts: 0, lockedUntil: null });
   });
 });
+
+describe("shouldSeedDemoUsers", () => {
+  it("seeds in development, and in production only when DEMO_USER_PASSWORD is set explicitly", async () => {
+    const { shouldSeedDemoUsers } = await import("./auth-seed");
+    expect(shouldSeedDemoUsers({ NODE_ENV: "development" } as NodeJS.ProcessEnv)).toBe(true);
+    expect(shouldSeedDemoUsers({ NODE_ENV: "production" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(shouldSeedDemoUsers({ NODE_ENV: "production", DEMO_USER_PASSWORD: "x" } as NodeJS.ProcessEnv)).toBe(true);
+  });
+});

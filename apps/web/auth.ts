@@ -98,6 +98,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
+  events: {
+    async signOut(message) {
+      const token = "token" in message ? message.token : null;
+      if (!token?.sub || !token.merchantId) return;
+      await createPrismaDatabase().auditEvents.append({
+        id: brand<string, "AuditEventId">(randomUUID()),
+        type: "user_signed_out",
+        merchantId: brand<string, "MerchantId">(token.merchantId),
+        actorType: "user",
+        actorId: token.sub,
+        summary: `${token.email ?? token.sub} signed out.`,
+        data: {},
+        occurredAt: brand<string, "ISODateString">(new Date().toISOString()),
+      });
+    },
+  },
   callbacks: {
     ...authConfig.callbacks,
     jwt({ token, user }) {

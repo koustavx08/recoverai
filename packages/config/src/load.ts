@@ -35,6 +35,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
+  const smtpVars = [raw.SMTP_HOST, raw.SMTP_PORT, raw.SMTP_USER, raw.SMTP_PASSWORD, raw.SMTP_FROM];
+  const smtpSetCount = smtpVars.filter((v) => v !== undefined).length;
+  if (smtpSetCount > 0 && smtpSetCount < smtpVars.length) {
+    issues.push("SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD and SMTP_FROM must be set together.");
+  }
+
   if (isProduction && (!raw.AI_API_KEY || !raw.AI_MODEL)) {
     issues.push(
       "AI_API_KEY and AI_MODEL are required when NODE_ENV=production and agent execution is enabled.",
@@ -59,6 +65,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
           ? { keyId: raw.RAZORPAY_KEY_ID, keySecret: raw.RAZORPAY_KEY_SECRET }
           : undefined,
     },
+    smtp:
+      raw.SMTP_HOST && raw.SMTP_PORT && raw.SMTP_USER && raw.SMTP_PASSWORD && raw.SMTP_FROM
+        ? {
+            host: raw.SMTP_HOST,
+            port: raw.SMTP_PORT,
+            user: raw.SMTP_USER,
+            password: raw.SMTP_PASSWORD,
+            fromAddress: raw.SMTP_FROM,
+          }
+        : undefined,
     ai: {
       provider: raw.AI_PROVIDER,
       apiKey: raw.AI_API_KEY,
