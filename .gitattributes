@@ -1,0 +1,3 @@
+# Published executables and checksummed migrations must keep LF endings on every OS.
+packages/cli/bin/* text eol=lf
+*.sql text eol=lf
