@@ -22,7 +22,7 @@ import {
   type StrategyOutcome,
 } from "@recoverai/agents";
 import { loadConfig } from "@recoverai/config";
-import { createPrismaDatabase } from "@recoverai/database";
+import { getDatabase } from "./db";
 import {
   AnthropicProvider,
   RecoveryExecutionSimulator,
@@ -99,7 +99,7 @@ export async function loadTransactionDiagnosis(
   transactionId: string,
 ): Promise<TransactionDiagnosisView | null> {
   try {
-    const db = createPrismaDatabase();
+    const db = getDatabase();
     const transactions = await loadPersistedTransactions(db, SAMPLE_DATA_PATH, merchantId);
 
     const transaction = transactions.find((t) => t.id === transactionId);

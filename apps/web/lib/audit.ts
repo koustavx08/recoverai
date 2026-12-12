@@ -1,6 +1,7 @@
 import type { NormalizedTransaction } from "@recoverai/analysis";
 import { BatchRecoveryPipeline, RecoveryPipeline, type PipelineResult } from "@recoverai/agents";
-import { createPrismaDatabase, verifyAuditChain, type AuditChainReport } from "@recoverai/database";
+import type { AuditChainReport } from "@recoverai/database/sqlite";
+import { getDatabase } from "./db";
 import { brand, type AuditEvent, type Logger, type MerchantId } from "@recoverai/core";
 import {
   buildFactsList,
@@ -145,7 +146,7 @@ export interface AuditTrailView {
  */
 export async function loadAuditTrail(merchantId: MerchantId): Promise<AuditTrailView | null> {
   try {
-    const db = createPrismaDatabase();
+    const db = getDatabase();
     const transactions = await loadPersistedTransactions(db, SAMPLE_DATA_PATH, merchantId);
     if (transactions.length === 0) return null;
 
@@ -174,23 +175,79 @@ export async function loadAuditTrail(merchantId: MerchantId): Promise<AuditTrail
 /** Newest recorded events shown per page — the full log stays in the database. */
 export const RECORDED_EVENTS_LIMIT = 200;
 
+export type AuditFeed = "recovery" | "access";
+
+const ACCESS_TYPES: ReadonlySet<AuditEvent["type"]> = new Set([
+  "user_signed_in",
+  "user_sign_in_failed",
+  "user_signed_out",
+  "user_created",
+  "user_password_reset",
+]);
+
+export interface RecordedAuditEvent {
+  readonly event: AuditEvent;
+  /** Position in the hash chain; null for events written before the chain existed. */
+  readonly seq: number | null;
+  /** Readable actor: an email for people, a named agent or tool otherwise. */
+  readonly actor: string;
+}
+
 export interface RecordedAuditView {
-  readonly events: readonly AuditEvent[];
-  readonly total: number;
+  readonly feed: AuditFeed;
+  readonly events: readonly RecordedAuditEvent[];
+  readonly counts: Readonly<Record<AuditFeed, number>>;
   readonly chain: AuditChainReport;
+}
+
+function agentName(actorId: string): string {
+  if (actorId === "recoverai-cli") return "CLI";
+  return actorId
+    .replace(/-agent$/, " agent")
+    .replace(/-/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
 }
 
 /**
  * Server-only: the merchant's events actually written to the durable,
- * hash-chained store (CLI runs, approvals, sign-ins), newest first, plus
- * whether the chain still verifies. Read-only — a page view writes nothing.
+ * hash-chained store (CLI runs, approvals, sign-ins), newest first, split
+ * into recovery activity and account access, plus whether the chain still
+ * verifies. Read-only — a page view writes nothing.
  */
-export async function loadRecordedAuditEvents(merchantId: MerchantId): Promise<RecordedAuditView | null> {
+export async function loadRecordedAuditEvents(merchantId: MerchantId, feed: AuditFeed = "recovery"): Promise<RecordedAuditView | null> {
   try {
-    const db = createPrismaDatabase();
+    const db = getDatabase();
     const all = await db.auditEvents.findByMerchant(merchantId);
-    const events = [...all].reverse().slice(0, RECORDED_EVENTS_LIMIT);
-    return { events, total: all.length, chain: await verifyAuditChain() };
+    const seqRows = db.sqlite
+      .prepare(`SELECT id, seq FROM "AuditEvent" WHERE merchantId = ?`)
+      .all(merchantId) as { id: string; seq: number | null }[];
+    const seqById = new Map(seqRows.map((row) => [row.id, row.seq]));
+
+    const userEmails = new Map<string, string>();
+    for (const event of all) {
+      if (event.actorType === "user" && !userEmails.has(event.actorId)) {
+        const user = await db.users.findById(brand<string, "UserId">(event.actorId));
+        userEmails.set(event.actorId, user?.email ?? "A signed-in user");
+      }
+    }
+
+    const isAccess = (event: AuditEvent) => ACCESS_TYPES.has(event.type);
+    const selected = all.filter((event) => (feed === "access" ? isAccess(event) : !isAccess(event)));
+    const events = [...selected]
+      .reverse()
+      .slice(0, RECORDED_EVENTS_LIMIT)
+      .map((event) => ({
+        event,
+        seq: seqById.get(event.id) ?? null,
+        actor: event.actorType === "user" ? (userEmails.get(event.actorId) ?? event.actorId) : agentName(event.actorId),
+      }));
+
+    return {
+      feed,
+      events,
+      counts: { recovery: all.filter((e) => !isAccess(e)).length, access: all.filter(isAccess).length },
+      chain: db.verifyAuditChain(),
+    };
   } catch {
     return null;
   }

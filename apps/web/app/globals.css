@@ -2,65 +2,118 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * The Annual Report: recovery reported like a company's accounts.
+ * White ground, near-black ink, one strict grid, hairline rules instead of
+ * boxes. Swiss red marks the brand and the current selection only; the four
+ * decision inks are data series and mean one decision each.
+ */
 @layer base {
   :root {
+    /* Shell: the rail and the one reversed plate per screen */
+    --shell: 0 0% 7%;              /* #111111 */
+    --shell-2: 0 0% 15%;
+    --shell-3: 0 0% 22%;
+    --on-shell: 0 0% 100%;
+    --on-shell-muted: 0 0% 74%;    /* #BDBDBD, 10:1 on the shell */
+
+    /* Paper */
     --background: 0 0% 100%;
-    --foreground: 222 20% 12%;
+    --surface: 0 0% 100%;
+    --foreground: 0 0% 7%;
+    --ink-2: 0 0% 20%;
+    --muted-foreground: 0 0% 36%;  /* #5C5C5C, 6.6:1 on white */
+    --border: 0 0% 86%;            /* hairline rule */
+    --muted: 0 0% 95%;             /* bar tracks */
 
-    --card: 0 0% 100%;
-    --card-foreground: 222 20% 12%;
+    /* Brand red: mark and current selection only */
+    --signal: 5 76% 48%;           /* #D52B1E */
 
-    --border: 220 14% 90%;
+    /* Decision series (fills) */
+    --line-act: 147 56% 28%;       /* #1F6F43 */
+    --line-wait: 39 81% 38%;       /* #B07A12 */
+    --line-block: 0 0% 42%;        /* #6B6B6B */
+    --line-escalate: 240 53% 54%;  /* #4B4BC8 */
+    --line-skip: 0 0% 60%;
 
-    --muted: 220 20% 97%;
-    --muted-foreground: 220 9% 46%;
+    /* Decision series as text on white (all >= 4.5:1) */
+    --ink-act: 147 56% 26%;
+    --ink-wait: 38 88% 26%;
+    --ink-block: 0 0% 33%;
+    --ink-escalate: 240 50% 47%;
 
-    --primary: 222 47% 11%;
-    --primary-foreground: 0 0% 100%;
-
-    --accent: 221 83% 53%;
+    /* Legacy semantic names for shared primitives */
+    --card: var(--surface);
+    --card-foreground: var(--foreground);
+    --primary: var(--shell);
+    --primary-foreground: var(--on-shell);
+    --accent: var(--line-escalate);
     --accent-foreground: 0 0% 100%;
-
-    --success: 142 71% 35%;
-    --warning: 38 92% 45%;
-    --danger: 0 72% 51%;
-  }
-
-  .dark {
-    --background: 222 25% 8%;
-    --foreground: 210 20% 92%;
-
-    --card: 222 24% 10%;
-    --card-foreground: 210 20% 92%;
-
-    --border: 217 19% 20%;
-
-    --muted: 217 19% 14%;
-    --muted-foreground: 217 10% 60%;
-
-    --primary: 210 20% 92%;
-    --primary-foreground: 222 25% 8%;
-
-    --accent: 217 91% 60%;
-    --accent-foreground: 222 25% 8%;
-
-    --success: 142 60% 45%;
-    --warning: 38 92% 55%;
-    --danger: 0 72% 60%;
+    --success: var(--ink-act);
+    --warning: var(--ink-wait);
+    --danger: var(--signal);
   }
 
   * {
     @apply border-border;
   }
 
+  html {
+    scrollbar-color: hsl(var(--foreground) / 0.35) transparent;
+  }
+
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    caret-color: hsl(var(--signal));
+  }
+
+  ::selection {
+    background: hsl(var(--foreground));
+    color: hsl(var(--on-shell));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--signal));
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 }
 
 @layer utilities {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Small label: sentence case, set by weight, never caps or tracking. */
+  .station-label {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+  }
+
+  .measure {
+    max-width: 62ch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

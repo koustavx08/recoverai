@@ -15,6 +15,11 @@ and every step written to a tamper-evident audit log.
 It ships as a CLI (`npx recoverai`) and a Next.js merchant dashboard on top
 of a TypeScript monorepo.
 
+**Live demo:** [recoverai-demo.vercel.app](https://recoverai-demo.vercel.app) — sign in as
+`aurora@recoverai.dev` / `recoverai-demo`. It runs on sample data, with
+simulated recovery only and no AI key; its database resets whenever Vercel
+starts a new server instance.
+
 ---
 
 ## Why
@@ -251,7 +256,7 @@ The dashboard reads its own `apps/web/.env.local`.
 | `AUTH_SECRET` | Always, for the dashboard |
 | `AUTH_TRUST_HOST=true` | `next start` (production mode) |
 | `DATABASE_URL` | Required in production; defaults to a local SQLite file |
-| `AI_API_KEY`, `AI_MODEL` | To use Claude for diagnosis and strategy; required in production |
+| `AI_API_KEY`, `AI_MODEL` | Optional: use Claude for diagnosis and strategy (rule-based fallback otherwise) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Live payment links |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Live recovery emails (all five or none) |
 | `DEMO_USER_PASSWORD` | Optional: changes the demo password; needed to seed demo logins in production |

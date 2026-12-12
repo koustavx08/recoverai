@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const fontSans = Inter({ subsets: ["latin"], variable: "--font-sans" });
-const fontMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+// One grotesk carries everything; reference numbers use its tabular figures.
+const fontSans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", weight: ["400", "500", "600", "700", "800"] });
 
 // Every page must render per request: a prerendered page has no nonce on
 // its scripts and would be blocked by the nonce CSP (lib/csp.ts).
@@ -11,13 +11,13 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "RecoverAI",
-  description: "AI-powered revenue recovery infrastructure for merchants.",
+  description: "Revenue recovery that knows when not to act: every failed payment ruled on, with evidence and an audit trail.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${fontSans.variable} ${fontMono.variable} font-sans antialiased`}>
+      <body className={`${fontSans.variable} font-sans antialiased`}>
         {children}
       </body>
     </html>

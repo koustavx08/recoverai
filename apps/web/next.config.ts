@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 /**
@@ -14,6 +15,16 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Monorepo: trace files from the repo root, and ship the migrations and
+  // sample data the server reads at runtime (see lib/db.ts).
+  outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
+  outputFileTracingIncludes: {
+    "/**": [
+      "../../packages/database/prisma/migrations/**/*",
+      "../../data/samples/**/*",
+      "../../data/demo/**/*",
+    ],
+  },
   transpilePackages: ["@recoverai/core", "@recoverai/database", "@recoverai/analysis"],
   async headers() {
     return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];

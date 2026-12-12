@@ -41,11 +41,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     issues.push("SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD and SMTP_FROM must be set together.");
   }
 
-  if (isProduction && (!raw.AI_API_KEY || !raw.AI_MODEL)) {
-    issues.push(
-      "AI_API_KEY and AI_MODEL are required when NODE_ENV=production and agent execution is enabled.",
-    );
-  }
 
   if (issues.length > 0) {
     throw new ConfigValidationError(issues);

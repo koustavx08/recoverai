@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import NextAuth, { type Session } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 import Credentials from "next-auth/providers/credentials";
-import { createPrismaDatabase } from "@recoverai/database";
+import { getDatabase } from "./lib/db";
 import { brand, type AuditEvent } from "@recoverai/core";
 import { authConfig } from "./auth.config";
 import { ensureDemoUsersSeeded } from "./lib/auth-seed";
@@ -18,8 +18,7 @@ import { isLockedOut, nextStateOnFailure, nextStateOnSuccess } from "./lib/auth-
  * `docs/security-model.md#known-limitations` for the gap this closes.
  *
  * This is the full, Node.js-only config (the Credentials provider below
- * imports `@recoverai/database`, which needs `@prisma/client` — not
- * Edge-runtime-safe). `middleware.ts` builds its own Edge-safe
+ * reads the SQLite database through `node:sqlite` — not Edge-runtime-safe). `middleware.ts` builds its own Edge-safe
  * `NextAuth(authConfig)` from just `auth.config.ts` instead of importing
  * this file, per Auth.js's documented "split config" pattern for
  * Prisma + middleware.
@@ -38,7 +37,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const password = typeof credentials?.password === "string" ? credentials.password : undefined;
         if (!email || !password) return null;
 
-        const db = createPrismaDatabase();
+        const db = getDatabase();
         await ensureDemoUsersSeeded(db);
 
         // Deliberately no audit event for an unrecognized email — an
@@ -102,7 +101,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signOut(message) {
       const token = "token" in message ? message.token : null;
       if (!token?.sub || !token.merchantId) return;
-      await createPrismaDatabase().auditEvents.append({
+      await getDatabase().auditEvents.append({
         id: brand<string, "AuditEventId">(randomUUID()),
         type: "user_signed_out",
         merchantId: brand<string, "MerchantId">(token.merchantId),

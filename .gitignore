@@ -46,3 +46,7 @@ Thumbs.db
 # Misc
 .turbo/
 *.local
+
+# Vercel CLI project link
+.vercel
+

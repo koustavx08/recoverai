@@ -6,7 +6,7 @@ import { authConfig } from "./auth.config";
  * "no authentication" gap documented in
  * `docs/security-model.md#known-limitations`. Built from `authConfig`
  * alone (not `./auth`'s full config) because middleware runs on the Edge
- * runtime, which can't load `@prisma/client` — see `auth.ts`'s doc
+ * runtime, which can't load `node:sqlite` — see `auth.ts`'s doc
  * comment. The actual allow/redirect decision — and the per-request nonce
  * CSP on every allowed request — lives in `authConfig.callbacks.authorized`.
  */

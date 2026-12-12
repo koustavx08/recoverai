@@ -1,0 +1,20 @@
+# The Vercel CLI uploads the working tree and does not read .gitignore.
+# Never ship local secrets or local databases.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+.claude
+.vercel
+# Build output and local artifacts (Vercel installs and builds itself)
+**/node_modules
+**/.next
+**/dist
+**/bundle
+**/*.tgz
+data/generated
+coverage
+**/*.tsbuildinfo

@@ -1,5 +1,5 @@
 import type { NormalizedTransaction } from "@recoverai/analysis";
-import { createPrismaDatabase } from "@recoverai/database";
+import { getDatabase } from "./db";
 import type { MerchantId, TransactionStatus } from "@recoverai/core";
 import { loadPersistedTransactions, repoDataPath } from "./pipeline-runtime";
 
@@ -38,7 +38,7 @@ export async function loadTransactionList(
   statusFilter?: TransactionStatus,
 ): Promise<TransactionListView | null> {
   try {
-    const db = createPrismaDatabase();
+    const db = getDatabase();
     const transactions = await loadPersistedTransactions(db, SAMPLE_DATA_PATH, merchantId);
     if (transactions.length === 0) return null;
 

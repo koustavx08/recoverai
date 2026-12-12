@@ -1,212 +1,188 @@
-import { AlertTriangle, RefreshCcw, ShieldCheck, TrendingUp } from "lucide-react";
-import { Topbar } from "@/components/layout/topbar";
-import { StatCard } from "@/components/dashboard/stat-card";
+import Link from "next/link";
+import { Route } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DecisionTag, LineSwatch } from "@/components/transit/decision";
+import { JourneyLine } from "@/components/transit/journey-line";
 import { loadPortfolioPipeline } from "@/lib/pipeline";
+import { DECISIONS_ON_THE_LINE, DECISION_META, summarizeDecisions, type LineDecision } from "@/lib/decisions";
 import { formatCount, formatMoney } from "@/lib/format";
+import { DIAGNOSIS_LABELS, STRATEGY_LABELS } from "@/lib/labels";
 import { requireMerchantId } from "@/lib/session";
+import type { DiagnosisCategory } from "@recoverai/agents";
+import type { RecoveryStrategyType } from "@recoverai/core";
 
-export default async function RecoveryActivityPage() {
+export default async function RecoveryRunPage() {
   const merchantId = await requireMerchantId();
-  const view = await loadPortfolioPipeline(merchantId);
+  const run = await loadPortfolioPipeline(merchantId);
+
+  if (!run) {
+    return (
+      <main className="flex-1">
+        <PageHeader title="Recovery run" />
+        <EmptyState icon={Route} title="No run yet" description="A run appears here once payments are loaded for this merchant." />
+      </main>
+    );
+  }
+
+  const summary = summarizeDecisions(run.transactions, run.batch.results);
+  const metrics = run.batch.metrics;
+  const acted = summary.payments.filter((p) => p.decision === "act");
+  const recoveredCount = acted.filter((p) => p.result.execution?.result.outcome === "success").length;
+  const journeys = summary.payments
+    .filter((p) => p.decision !== "skip")
+    .sort((a, b) => b.transaction.amount.amount - a.transaction.amount.amount);
+
+  const outcomeLine = (decision: LineDecision): string => {
+    const n = summary.byDecision[decision].count;
+    if (decision === "act") return `${formatCount(recoveredCount)} of ${formatCount(n)} recovered, ${formatMoney(summary.recoveredSimulated)}`;
+    if (decision === "wait") return `${formatCount(n)} waiting for a person to approve`;
+    if (decision === "block") return `${formatCount(n)} refused, nothing attempted`;
+    return `${formatCount(n)} handed to manual review`;
+  };
+
+  const diagnosisEntries = (Object.entries(metrics.diagnosisBreakdown) as [DiagnosisCategory, number][]).sort(([, a], [, b]) => b - a);
+  const strategyEntries = (Object.entries(metrics.strategyBreakdown) as [RecoveryStrategyType, number][]).sort(([, a], [, b]) => b - a);
+  const maxDiagnosis = Math.max(1, ...diagnosisEntries.map(([, n]) => n));
+  const maxStrategy = Math.max(1, ...strategyEntries.map(([, n]) => n));
 
   return (
-    <>
-      <Topbar
-        title="Recovery Pipeline"
-        description="Portfolio-level detection, prioritization, diagnosis, strategy, SIMULATED execution, and verification"
+    <main className="flex-1 pb-12">
+      <PageHeader
+        title="Recovery run"
+        description="What happened on each line: where RecoverAI acted, what it recovered, and what it deliberately left alone."
       />
-      <main className="flex-1 overflow-y-auto p-6">
-        {!view ? (
-          <EmptyState
-            icon={RefreshCcw}
-            title="No pipeline data yet"
-            description="This view runs the full RecoverAI pipeline over the bundled sample dataset. Nothing shown here is real recovered revenue."
-            hint="recoverai pipeline run"
+
+      <div className="flex flex-col gap-6 px-4 pt-8 sm:px-8 lg:px-14">
+        <section aria-labelledby="run-heading" className="bg-shell px-5 py-6 text-on-shell sm:px-8">
+          <h2 id="run-heading" className="text-sm font-semibold text-on-shell-muted">
+            Recovered by acting
+          </h2>
+          <p className="mt-1 text-3xl font-bold tracking-[-0.02em] tabular-nums">
+            {formatMoney(summary.recoveredSimulated)}
+            <span className="text-lg font-semibold text-on-shell-muted"> of {formatMoney(summary.atRisk.amount)} at risk</span>
+          </p>
+          <p className="measure mt-2 text-base">
+            It acted on {formatCount(acted.length)} of {formatCount(summary.atRisk.count)} failed payments and left the rest alone on purpose.
+            Independent checks passed: {formatCount(summary.verifiedCount)} of {formatCount(summary.checkedCount)}.
+          </p>
+        </section>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>By line</CardTitle>
+          </CardHeader>
+          <CardContent className="px-0 pb-2">
+            <ul className="divide-y divide-border">
+              {DECISIONS_ON_THE_LINE.map((decision) => (
+                <li key={decision}>
+                  <Link
+                    href={`/transactions?decision=${decision}`}
+                    className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 transition-colors duration-150 hover:bg-muted/70 md:grid-cols-[7rem_1fr_minmax(12rem,auto)_7rem]"
+                  >
+                    <DecisionTag decision={decision} className="justify-self-start" />
+                    <span className="text-sm text-ink-2">{DECISION_META[decision].meaning}</span>
+                    <span className="col-span-3 text-sm font-semibold md:col-span-1">{outcomeLine(decision)}</span>
+                    <span className="col-start-3 row-start-1 flex flex-col items-end md:col-start-auto md:row-start-auto">
+                      <span className="text-base font-bold tabular-nums">{formatMoney(summary.byDecision[decision].amount)}</span>
+                      <span className="text-xs text-muted-foreground">at risk on this line</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Every journey</CardTitle>
+            <CardDescription>Largest first. Open one to see its evidence.</CardDescription>
+          </CardHeader>
+          <ul className="divide-y divide-border">
+            {journeys.map(({ transaction, decision, stoppedAt }) => (
+              <li key={transaction.id}>
+                <Link
+                  href={`/dashboard/diagnosis/${transaction.id}`}
+                  className="flex flex-col gap-4 px-5 py-4 transition-colors duration-150 hover:bg-muted/70 lg:flex-row lg:items-center lg:gap-8"
+                >
+                  <span className="flex min-w-[11rem] items-center justify-between gap-3 lg:flex-col lg:items-start">
+                    <span className="flex flex-col">
+                      <span className="text-base font-bold tabular-nums">{formatMoney(transaction.amount)}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{transaction.id}</span>
+                    </span>
+                    <DecisionTag decision={decision} />
+                  </span>
+                  <JourneyLine decision={decision} stoppedAt={stoppedAt} className="hidden flex-1 lg:flex" />
+                  <JourneyLine decision={decision} stoppedAt={stoppedAt} compact className="lg:hidden" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <BreakdownCard
+            title="Causes diagnosed"
+            description={`For the ${formatCount(diagnosisEntries.reduce((n, [, c]) => n + c, 0))} payments that reached diagnosis. Payments refused at detection are not diagnosed.`}
+            entries={diagnosisEntries.map(([key, n]) => [DIAGNOSIS_LABELS[key], n])}
+            max={maxDiagnosis}
+            empty="No payment reached diagnosis."
           />
-        ) : (
-          <div className="flex flex-col gap-6">
-            <Card className="border-2 border-warning/40">
-              <CardContent className="flex items-center justify-between gap-4 p-4">
-                <p className="text-sm text-foreground">
-                  Every recovery outcome below is a <strong>SIMULATED</strong> result from a
-                  deterministic, seeded simulator — no real payment provider is connected and no
-                  real money has moved.
-                </p>
-                <Badge variant="warning" className="shrink-0 uppercase">
-                  Simulation mode
-                </Badge>
-              </CardContent>
-            </Card>
+          <BreakdownCard
+            title="Strategies chosen"
+            entries={strategyEntries.map(([key, n]) => [STRATEGY_LABELS[key], n])}
+            max={maxStrategy}
+            empty="No payment reached strategy."
+          />
+        </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard
-                label="Transactions processed"
-                value={formatCount(view.batch.total)}
-                helper={`${formatCount(view.batch.metrics.actionableTransactions)} actionable`}
-                icon={RefreshCcw}
-              />
-              <StatCard
-                label="Revenue at risk"
-                value={formatMoney(view.batch.metrics.revenueAtRisk)}
-                helper="Failed + abandoned transactions detected"
-                icon={AlertTriangle}
-              />
-              <StatCard
-                label="Simulated recovery"
-                value={formatMoney(view.batch.metrics.simulatedRecoveredAmount)}
-                helper="SIMULATED — not confirmed recovered revenue"
-                icon={TrendingUp}
-              />
-              <StatCard
-                label="Simulation recovery rate"
-                value={`${view.batch.metrics.simulationRecoveryRate.toFixed(1)}%`}
-                helper={`${view.batch.metrics.verificationPassed} verified / ${view.batch.metrics.verificationFailed} failed`}
-                icon={ShieldCheck}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Pipeline status</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  <StatusRow label="Completed" value={view.batch.completed} variant="success" />
-                  <StatusRow label="Blocked" value={view.batch.blocked} variant="warning" />
-                  <StatusRow label="Skipped" value={view.batch.skipped} variant="neutral" />
-                  <StatusRow label="Failed" value={view.batch.failed} variant="danger" />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Priority distribution</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  {(["critical", "high", "medium", "low"] as const).map((priority) => (
-                    <div key={priority} className="flex items-center justify-between">
-                      <Badge variant={priorityVariant(priority)} className="uppercase">
-                        {priority}
-                      </Badge>
-                      <span className="tabular-nums text-sm text-foreground">
-                        {formatCount(view.batch.metrics.priorityBreakdown[priority])}
-                      </span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Recovery simulation outcomes</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  <StatusRow
-                    label="Simulated success"
-                    value={view.batch.metrics.executionBreakdown.success}
-                    variant="success"
-                  />
-                  <StatusRow
-                    label="Simulated failure"
-                    value={view.batch.metrics.executionBreakdown.failure}
-                    variant="danger"
-                  />
-                  <StatusRow
-                    label="Pending approval"
-                    value={view.batch.metrics.executionBreakdown.pending}
-                    variant="warning"
-                  />
-                  <StatusRow
-                    label="Blocked"
-                    value={view.batch.metrics.executionBreakdown.blocked}
-                    variant="warning"
-                  />
-                  <StatusRow
-                    label="Not executed"
-                    value={view.batch.metrics.executionBreakdown.not_executed}
-                    variant="neutral"
-                  />
-                </CardContent>
-              </Card>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Diagnosis distribution</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  {Object.entries(view.batch.metrics.diagnosisBreakdown)
-                    .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
-                    .map(([category, count]) => (
-                      <div key={category} className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">{category}</span>
-                        <span className="tabular-nums text-foreground">{formatCount(count ?? 0)}</span>
-                      </div>
-                    ))}
-                  {Object.keys(view.batch.metrics.diagnosisBreakdown).length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No transactions reached diagnosis.</p>
-                  ) : null}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Strategy distribution</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2">
-                  {Object.entries(view.batch.metrics.strategyBreakdown)
-                    .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
-                    .map(([strategy, count]) => (
-                      <div key={strategy} className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">{strategy}</span>
-                        <span className="tabular-nums text-foreground">{formatCount(count ?? 0)}</span>
-                      </div>
-                    ))}
-                  {Object.keys(view.batch.metrics.strategyBreakdown).length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No transactions reached strategy selection.</p>
-                  ) : null}
-                </CardContent>
-              </Card>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Computed live from {view.file} via the real six-stage RecoverAI pipeline (Detection
-              → Prioritization → Diagnosis → Strategy → Recovery Simulation → Verification). No
-              chart or number on this page is fabricated — everything is aggregated from actual
-              pipeline runs, and every recovery figure is explicitly SIMULATED, never real
-              merchant revenue.
-            </p>
-          </div>
-        )}
-      </main>
-    </>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <LineSwatch decision="skip" />
+          {formatCount(summary.byDecision.skip.count)} payments in this run did not fail and needed nothing.
+        </p>
+      </div>
+    </main>
   );
 }
 
-function StatusRow({
-  label,
-  value,
-  variant,
+function BreakdownCard({
+  title,
+  description,
+  entries,
+  max,
+  empty,
 }: {
-  label: string;
-  value: number;
-  variant: "success" | "warning" | "danger" | "neutral";
+  readonly title: string;
+  readonly description?: string;
+  readonly entries: readonly (readonly [string, number])[];
+  readonly max: number;
+  readonly empty: string;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <Badge variant={variant}>{label}</Badge>
-      <span className="tabular-nums text-sm text-foreground">{formatCount(value)}</span>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
+      </CardHeader>
+      <CardContent>
+        {entries.length === 0 ? (
+          <p className="text-sm text-ink-2">{empty}</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {entries.map(([label, count]) => (
+              <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
+                <span className="text-ink-2">{label}</span>
+                <span className="font-bold tabular-nums">{formatCount(count)}</span>
+                <span aria-hidden="true" className="col-span-2 h-1.5 bg-muted">
+                  <span className="block h-full bg-foreground" style={{ width: `${(count / max) * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
-}
-
-function priorityVariant(priority: "critical" | "high" | "medium" | "low"): "danger" | "warning" | "accent" | "neutral" {
-  if (priority === "critical") return "danger";
-  if (priority === "high") return "warning";
-  if (priority === "medium") return "accent";
-  return "neutral";
 }

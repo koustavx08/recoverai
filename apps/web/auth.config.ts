@@ -4,7 +4,7 @@ import { nextWithCsp } from "./lib/csp";
 /**
  * The Edge-safe half of the Auth.js config — no providers, no Prisma
  * import. `middleware.ts` runs on the Edge runtime, which can't load
- * `@prisma/client` (see `auth.ts`'s Credentials provider), so it builds
+ * `node:sqlite` (see `auth.ts`'s Credentials provider), so it builds
  * its own minimal `NextAuth(authConfig)` from just this file instead of
  * importing the full Node.js config. The `authorized` callback is what
  * actually gates every route: it runs on every matched request and

@@ -1,5 +1,6 @@
+import type { NormalizedTransaction } from "@recoverai/analysis";
 import { BatchRecoveryPipeline, RecoveryPipeline, type BatchPipelineResult } from "@recoverai/agents";
-import { createPrismaDatabase } from "@recoverai/database";
+import { getDatabase } from "./db";
 import type { Logger, MerchantId } from "@recoverai/core";
 import {
   buildFactsList,
@@ -22,6 +23,8 @@ const consoleLogger: Logger = {
 export interface PortfolioPipelineView {
   readonly file: string;
   readonly batch: BatchPipelineResult;
+  /** The merchant's transactions the batch ran over, for amounts and display. */
+  readonly transactions: readonly NormalizedTransaction[];
 }
 
 /**
@@ -35,7 +38,7 @@ export interface PortfolioPipelineView {
  */
 export async function loadPortfolioPipeline(merchantId: MerchantId): Promise<PortfolioPipelineView | null> {
   try {
-    const db = createPrismaDatabase();
+    const db = getDatabase();
     const transactions = await loadPersistedTransactions(db, SAMPLE_DATA_PATH, merchantId);
     if (transactions.length === 0) return null;
 
@@ -47,7 +50,7 @@ export async function loadPortfolioPipeline(merchantId: MerchantId): Promise<Por
     const factsList = buildFactsList(transactions);
     const batch = await batchPipeline.run(factsList);
 
-    return { file: PERSISTED_SOURCE_LABEL, batch };
+    return { file: PERSISTED_SOURCE_LABEL, batch, transactions };
   } catch {
     return null;
   }

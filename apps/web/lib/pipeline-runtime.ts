@@ -1,5 +1,4 @@
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import {
   buildCustomerHistoryIndex,
   classifyFailure,
@@ -21,18 +20,12 @@ import {
 import { loadConfig } from "@recoverai/config";
 import { AnthropicProvider, RecoveryExecutionSimulator, type AIModelProvider } from "@recoverai/integrations";
 import type { Database } from "@recoverai/database";
+import { findRepoPath } from "./db";
 import type { FailureReasonCode, MerchantId, PaymentAttempt, Transaction } from "@recoverai/core";
 
-/**
- * Resolves a path under the repo's `data/` directory relative to this
- * module's own file location — not `process.cwd()`, which is `apps/web`
- * under `next dev`/`next build` but the repo root under a root-level
- * `vitest run`. `apps/web/lib/` is always three directories below the repo
- * root, so this stays correct under either invocation.
- */
+/** A path under the repo's `data/` directory — see `findRepoPath` for how it's located in every runtime. */
 export function repoDataPath(...segments: readonly string[]): string {
-  const thisDir = dirname(fileURLToPath(import.meta.url));
-  return resolve(thisDir, "../../../data", ...segments);
+  return join(findRepoPath("data"), ...segments);
 }
 
 /** Shared by every `lib/*.ts` view that runs the real pipeline server-side (`pipeline.ts`, `demo.ts`, `audit.ts`) — one place to build the six agents and the facts they need, so each view only differs in which transactions it feeds in. */

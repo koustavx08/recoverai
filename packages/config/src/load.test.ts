@@ -94,4 +94,8 @@ describe("loadConfig", () => {
       ConfigValidationError,
     );
   });
+  it("runs in production without AI credentials (agents use their rule-based fallback)", () => {
+    const config = loadConfig({ ...BASE_ENV, NODE_ENV: "production", DATABASE_URL: "file:/tmp/x.db" } as unknown as NodeJS.ProcessEnv);
+    expect(config.ai.isConfigured).toBe(false);
+  });
 });

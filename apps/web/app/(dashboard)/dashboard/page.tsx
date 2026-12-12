@@ -1,183 +1,131 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowLeftRight, ListChecks, TrendingUp } from "lucide-react";
-import { Topbar } from "@/components/layout/topbar";
-import { StatCard } from "@/components/dashboard/stat-card";
+import { BarChart3 } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DecisionBand } from "@/components/transit/decision-band";
+import { PaymentList } from "@/components/transit/payment-list";
 import { loadDashboardAnalysis } from "@/lib/analysis";
+import { loadPortfolioPipeline } from "@/lib/pipeline";
+import { summarizeDecisions } from "@/lib/decisions";
 import { formatCount, formatMoney } from "@/lib/format";
-import { FAILURE_LABELS, PRIORITY_BADGE_VARIANT } from "@/lib/labels";
+import { FAILURE_LABELS, merchantName } from "@/lib/labels";
 import { requireMerchantId } from "@/lib/session";
+import type { FailureReasonCode } from "@recoverai/core";
 
-export default async function DashboardPage() {
+function plural(count: number, one: string, many: string): string {
+  return `${formatCount(count)} ${count === 1 ? one : many}`;
+}
+
+export default async function OverviewPage() {
   const merchantId = await requireMerchantId();
-  const analysis = await loadDashboardAnalysis(merchantId);
+  const [run, analysis] = await Promise.all([loadPortfolioPipeline(merchantId), loadDashboardAnalysis(merchantId)]);
+
+  if (!run) {
+    return (
+      <main className="flex-1">
+        <PageHeader title="Overview" />
+        <EmptyState
+          icon={BarChart3}
+          title="No payments to show yet"
+          description="Once failed or abandoned payments are loaded, this page shows where each one went: acted on, waiting, blocked, or sent to a person."
+          action={{ label: "See how RecoverAI decides", href: "/demo" }}
+        />
+      </main>
+    );
+  }
+
+  const summary = summarizeDecisions(run.transactions, run.batch.results);
+  const { act, wait, block, escalate, skip } = summary.byDecision;
+  const heldBack = wait.count + block.count + escalate.count;
+  const atRiskPayments = summary.payments
+    .filter((p) => p.decision !== "skip")
+    .sort((a, b) => b.transaction.amount.amount - a.transaction.amount.amount);
+
+  const failureEntries = analysis
+    ? (Object.entries(analysis.failureBreakdown) as [FailureReasonCode, number][]).filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)
+    : [];
+  const maxFailure = Math.max(1, ...failureEntries.map(([, n]) => n));
+
+  const keyFigures = [
+    { label: "Recovered by acting", value: formatMoney(summary.recoveredSimulated), note: `from ${plural(act.count, "payment", "payments")} RecoverAI acted on` },
+    {
+      label: "Projected recoverable",
+      value: analysis ? formatMoney(analysis.revenue.estimatedRecoverableAmount) : "—",
+      note: "estimate from risk scoring",
+    },
+    { label: "Checks passed", value: `${formatCount(summary.verifiedCount)} of ${formatCount(summary.checkedCount)}`, note: "independent re-check of each result" },
+    { label: "Needed nothing", value: formatCount(skip.count), note: "payments that did not fail" },
+  ];
 
   return (
-    <>
-      <Topbar
-        title="Dashboard"
-        description="Revenue-risk and recovery overview, computed from ingested transaction data"
-      />
-      <main className="flex-1 overflow-y-auto p-6">
-        {!analysis ? (
-          <EmptyState
-            icon={TrendingUp}
-            title="No analysis data yet"
-            description="This dashboard will populate once transactions are ingested and the risk-analysis engine has run. Nothing shown here is simulated or estimated."
-            hint="recoverai ingest --file data/samples/transactions.json"
-          />
-        ) : (
-          <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard
-                label="Total GMV"
-                value={formatMoney(analysis.revenue.totalGmv)}
-                helper={`${formatCount(analysis.transactionCount)} transactions analyzed`}
-                icon={ArrowLeftRight}
-              />
-              <StatCard
-                label="Revenue at risk"
-                value={formatMoney(analysis.revenue.revenueAtRiskAmount)}
-                helper="Failed + abandoned transactions"
-                icon={AlertTriangle}
-              />
-              <StatCard
-                label="Estimated recoverable"
-                value={formatMoney(analysis.revenue.estimatedRecoverableAmount)}
-                helper="Projection, not confirmed recovery"
-                icon={TrendingUp}
-              />
-              <StatCard
-                label="Recovery candidates"
-                value={formatCount(analysis.candidates.length)}
-                helper="Transactions worth pursuing"
-                icon={ListChecks}
-              />
-            </div>
+    <main className="flex-1 pb-16">
+      <PageHeader title="Overview" description={`Where every failed payment for ${merchantName(merchantId)} went in this run, and why.`} />
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Failure breakdown</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-2 p-0">
-                  <Table>
-                    <TableBody>
-                      {Object.entries(analysis.failureBreakdown)
-                        .sort(([, a], [, b]) => b - a)
-                        .map(([code, count]) => (
-                          <TableRow key={code}>
-                            <TableCell className="text-muted-foreground">
-                              {FAILURE_LABELS[code as keyof typeof FAILURE_LABELS]}
-                            </TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {formatCount(count)}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Recovery candidates by priority</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3">
-                  {(["critical", "high", "medium", "low"] as const).map((priority) => (
-                    <div key={priority} className="flex items-center justify-between">
-                      <Badge
-                        variant={PRIORITY_BADGE_VARIANT[priority]}
-                        className="uppercase"
-                      >
-                        {priority}
-                      </Badge>
-                      <span className="tabular-nums text-sm text-foreground">
-                        {formatCount(analysis.priorityBreakdown[priority])}
-                      </span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            </div>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Top recovery opportunities</CardTitle>
-              </CardHeader>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Transaction</TableHead>
-                    <TableHead>Failure</TableHead>
-                    <TableHead>Priority</TableHead>
-                    <TableHead className="text-right">Risk</TableHead>
-                    <TableHead className="text-right">Recoverability</TableHead>
-                    <TableHead className="text-right">Expected recovery</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {analysis.candidates.slice(0, 10).map((candidate) => (
-                    <TableRow key={candidate.transactionId}>
-                      <TableCell className="font-mono text-xs">
-                        <Link
-                          href={`/dashboard/diagnosis/${candidate.transactionId}`}
-                          className="underline decoration-dotted underline-offset-2 hover:text-foreground"
-                        >
-                          {candidate.transactionId}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {FAILURE_LABELS[candidate.failureReason.code]}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={PRIORITY_BADGE_VARIANT[candidate.priority]}
-                          className="uppercase"
-                        >
-                          {candidate.priority}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {candidate.riskScore}/100
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {candidate.recoverabilityScore}/100
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatMoney(candidate.expectedRecoveryAmount)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {analysis.candidates.length === 0 ? (
-                <div className="p-4 text-sm text-muted-foreground">
-                  No recovery candidates in this dataset.
-                </div>
-              ) : null}
-            </Card>
-
-            <p className="text-xs text-muted-foreground">
-              &ldquo;Estimated recoverable&rdquo; and each candidate&apos;s
-              &ldquo;expected recovery&rdquo; are deterministic projections computed from
-              this data — not confirmed recovered revenue. No recovery action has been
-              executed.
-            </p>
+      <div className="flex flex-col gap-10 px-4 pt-8 sm:px-8 lg:px-14">
+        <section aria-labelledby="at-risk-heading" className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="flex flex-col gap-1 lg:col-span-7">
+            <h2 id="at-risk-heading" className="text-base font-semibold">
+              Revenue at risk this run
+            </h2>
+            <p className="text-4xl font-semibold tabular-nums tracking-[-0.03em]">{formatMoney(summary.atRisk.amount)}</p>
+            <p className="text-sm text-muted-foreground">{plural(summary.atRisk.count, "failed or abandoned payment", "failed or abandoned payments")}</p>
           </div>
-        )}
-      </main>
-    </>
+          <div className="flex flex-col justify-between gap-4 bg-shell px-6 py-5 text-on-shell lg:col-span-5">
+            <p className="text-lg font-medium leading-snug tracking-[-0.005em]">
+              RecoverAI acted on {plural(act.count, "payment", "payments")} and held back on {formatCount(heldBack)}: {formatCount(block.count)} blocked,{" "}
+              {formatCount(wait.count)} waiting for approval, {formatCount(escalate.count)} sent to a person.
+            </p>
+            <p className="text-sm text-on-shell-muted">Decided by fixed rules; each result independently re-checked.</p>
+          </div>
+        </section>
+
+        <DecisionBand summary={summary} />
+
+        <section aria-label="Key figures" className="grid grid-cols-2 gap-x-6 gap-y-6 border-t border-border pt-5 lg:grid-cols-4">
+          {keyFigures.map((figure) => (
+            <div key={figure.label} className="flex flex-col gap-0.5">
+              <p className="text-sm font-semibold">{figure.label}</p>
+              <p className="text-2xl font-semibold tabular-nums tracking-[-0.02em]">{figure.value}</p>
+              <p className="text-sm text-muted-foreground">{figure.note}</p>
+            </div>
+          ))}
+        </section>
+
+        <div className="grid grid-cols-1 gap-10 xl:grid-cols-12">
+          <Card className="xl:col-span-8">
+            <CardHeader className="flex-row flex-wrap items-baseline justify-between gap-2">
+              <CardTitle>Decisions, largest first</CardTitle>
+              <Link href="/transactions" className="text-sm font-semibold underline-offset-4 hover:underline">
+                All payments →
+              </Link>
+            </CardHeader>
+            <PaymentList payments={atRiskPayments} />
+          </Card>
+
+          {failureEntries.length > 0 ? (
+            <Card className="xl:col-span-4">
+              <CardHeader>
+                <CardTitle>Why payments failed</CardTitle>
+                <CardDescription>Classified by fixed rules before any decision is made.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-col gap-3">
+                  {failureEntries.map(([code, count]) => (
+                    <li key={code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="text-ink-2">{FAILURE_LABELS[code]}</span>
+                      <span className="font-semibold tabular-nums">{formatCount(count)}</span>
+                      <span aria-hidden="true" className="col-span-2 h-1.5 bg-muted">
+                        <span className="block h-full bg-foreground" style={{ width: `${(count / maxFailure) * 100}%` }} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </main>
   );
 }
