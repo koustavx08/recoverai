@@ -13,6 +13,15 @@ import { AUDIT_CHAIN_GENESIS, hashAuditEvent } from "./audit-chain.js";
 
 const MAX_APPEND_ATTEMPTS = 8;
 
+/**
+ * Appends through one client run one at a time. Concurrent interactive
+ * SQLite transactions that each read the chain head and then write
+ * deadlock on the write lock (seen on CI), so a process never races
+ * itself; separate processes (CLI vs. web) fall back to the unique `seq`
+ * plus retry below.
+ */
+const appendQueues = new WeakMap<PrismaClient, Promise<unknown>>();
+
 function toDomain(row: AuditEventRow): AuditEvent {
   return {
     id: brand<string, "AuditEventId">(row.id),
@@ -51,7 +60,14 @@ export class PrismaAuditEventRepository implements AuditEventRepository {
    * `seq` in one transaction. `seq` is unique, so two writers racing for the
    * same slot can't fork the chain — the loser retries against the new head.
    */
-  async append(event: AuditEvent): Promise<void> {
+  append(event: AuditEvent): Promise<void> {
+    const previous = appendQueues.get(this.client) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(() => this.appendNow(event));
+    appendQueues.set(this.client, next);
+    return next;
+  }
+
+  private async appendNow(event: AuditEvent): Promise<void> {
     const content = {
       id: event.id,
       type: event.type,
@@ -75,14 +91,21 @@ export class PrismaAuditEventRepository implements AuditEventRepository {
           const seq = (head?.seq ?? 0) + 1;
           const prevHash = head?.hash ?? AUDIT_CHAIN_GENESIS;
           await tx.auditEvent.create({
-            data: { ...content, seq, prevHash, hash: hashAuditEvent(content, seq, prevHash) },
+            data: {
+              ...content,
+              seq,
+              prevHash,
+              hash: hashAuditEvent(content, seq, prevHash),
+            },
           });
         });
         return;
       } catch (error) {
         // Lost a race for `seq` (unique violation) or hit SQLite's write lock.
         if (attempt >= MAX_APPEND_ATTEMPTS) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 10 * attempt + Math.random() * 20));
+        await new Promise((resolve) =>
+          setTimeout(resolve, 10 * attempt + Math.random() * 20),
+        );
       }
     }
   }

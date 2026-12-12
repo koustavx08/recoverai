@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,10 +8,10 @@ import { brand, type AuditEvent } from "@recoverai/core";
 import { PrismaAuditEventRepository } from "./audit-event-repository.js";
 import { verifyAuditChain } from "./audit-chain.js";
 
-// Tampering happens on a throwaway copy of the migrated dev.db, never dev.db itself.
-const DEV_DB = path.resolve(
-  fileURLToPath(new URL("../../prisma/dev.db", import.meta.url)),
-);
+// Tampering happens on a throwaway database built from the real migrations —
+// never dev.db, which other test files write to concurrently.
+const MIGRATIONS = fileURLToPath(new URL("../../prisma/migrations/", import.meta.url));
+const CONCURRENT_APPENDS = 25;
 const dir = mkdtempSync(path.join(tmpdir(), "recoverai-audit-chain-"));
 const client = new PrismaClient({
   datasourceUrl: `file:${path.join(dir, "chain.db").replaceAll("\\", "/")}`,
@@ -32,8 +32,22 @@ function event(n: number): AuditEvent {
 }
 
 beforeAll(async () => {
-  copyFileSync(DEV_DB, path.join(dir, "chain.db"));
-  await client.auditEvent.deleteMany({});
+  const migrations = readdirSync(MIGRATIONS, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  for (const name of migrations) {
+    const sql = readFileSync(path.join(MIGRATIONS, name, "migration.sql"), "utf8")
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("--"))
+      .join("\n");
+    for (const statement of sql
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean)) {
+      await client.$executeRawUnsafe(statement);
+    }
+  }
 });
 
 afterAll(async () => {
@@ -44,10 +58,16 @@ afterAll(async () => {
 describe("audit hash chain", () => {
   it("verifies a chain built by sequential and concurrent appends", async () => {
     for (let n = 1; n <= 3; n++) await repo.append(event(n));
-    await Promise.all(Array.from({ length: 10 }, (_, i) => repo.append(event(100 + i))));
+    await Promise.all(
+      Array.from({ length: CONCURRENT_APPENDS }, (_, i) => repo.append(event(100 + i))),
+    );
 
     const report = await verifyAuditChain(client);
-    expect(report).toMatchObject({ verified: true, checked: 13, legacyUnchained: 0 });
+    expect(report).toMatchObject({
+      verified: true,
+      checked: 3 + CONCURRENT_APPENDS,
+      legacyUnchained: 0,
+    });
     expect(report.headHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
