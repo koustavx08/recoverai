@@ -13,9 +13,8 @@ import { verifyAuditChain } from "./audit-chain-prisma.js";
 const MIGRATIONS = fileURLToPath(new URL("../../prisma/migrations/", import.meta.url));
 const CONCURRENT_APPENDS = 25;
 const dir = mkdtempSync(path.join(tmpdir(), "recoverai-audit-chain-"));
-const client = new PrismaClient({
-  datasourceUrl: `file:${path.join(dir, "chain.db").replaceAll("\\", "/")}`,
-});
+const databaseUrl = `file:${path.join(dir, "chain.db").replaceAll("\\", "/")}`;
+const client = new PrismaClient({ datasourceUrl: databaseUrl });
 const repo = new PrismaAuditEventRepository(client);
 
 function event(n: number): AuditEvent {
@@ -32,21 +31,31 @@ function event(n: number): AuditEvent {
 }
 
 beforeAll(async () => {
-  const migrations = readdirSync(MIGRATIONS, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
-  for (const name of migrations) {
-    const sql = readFileSync(path.join(MIGRATIONS, name, "migration.sql"), "utf8")
-      .split("\n")
-      .filter((line) => !line.trim().startsWith("--"))
-      .join("\n");
-    for (const statement of sql
-      .split(";")
-      .map((s) => s.trim())
-      .filter(Boolean)) {
-      await client.$executeRawUnsafe(statement);
+  // One connection for the schema changes: Prisma pools several SQLite
+  // connections, each caching the schema, so a CREATE INDEX on a connection
+  // that missed the preceding DROP TABLE fails with "index already exists".
+  const migrator = new PrismaClient({
+    datasourceUrl: `${databaseUrl}?connection_limit=1`,
+  });
+  try {
+    const migrations = readdirSync(MIGRATIONS, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    for (const name of migrations) {
+      const sql = readFileSync(path.join(MIGRATIONS, name, "migration.sql"), "utf8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("--"))
+        .join("\n");
+      for (const statement of sql
+        .split(";")
+        .map((s) => s.trim())
+        .filter(Boolean)) {
+        await migrator.$executeRawUnsafe(statement);
+      }
     }
+  } finally {
+    await migrator.$disconnect();
   }
 });
 
