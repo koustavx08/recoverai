@@ -17,7 +17,7 @@ import {
 import { CliValidationError } from "./utils/index.js";
 import { DatabaseConfigError } from "./services/runtime.js";
 
-const CLI_VERSION = "0.1.0";
+const CLI_VERSION = "0.1.1";
 
 const program = new Command();
 
