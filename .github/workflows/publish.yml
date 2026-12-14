@@ -82,4 +82,4 @@ jobs:
           env -u DATABASE_URL npx recoverai audit verify
 
       - name: Publish
-        run: npm publish "$(ls "$RUNNER_TEMP"/recoverai-*.tgz)" --access public
+        run: npm publish "$(ls "$RUNNER_TEMP"/recoverai-*.tgz)" --access public --loglevel verbose
