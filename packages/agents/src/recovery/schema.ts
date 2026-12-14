@@ -78,7 +78,10 @@ export const recoveryExecutionResultSchema = z.object({
   executedAt: z.string().min(1),
   blockedReason: z.string().optional(),
   /** Flat primitives only, mirroring `@recoverai/core`'s `Metadata` — never a raw credential. */
-  metadata: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  metadata: z.record(
+    z.string(),
+    z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  ),
 });
 export type RecoveryExecutionResult = z.infer<typeof recoveryExecutionResultSchema>;
 

@@ -43,9 +43,8 @@
     "@anthropic-ai/sdk": "^0.32.1",
     "bcryptjs": "^3.0.3",
     "commander": "^13.1.0",
-    "nodemailer": "^10.0.10",
-    "zod": "^3.24.1",
-    "zod-to-json-schema": "^3.23.5"
+    "nodemailer": "^10.1.4",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@recoverai/agents": "workspace:*",

@@ -60,7 +60,7 @@ const NON_NEGATIVE_INTEGER_AMOUNT_COERCED = z.coerce
   .nonnegative("amount must not be negative");
 
 const METADATA = z
-  .record(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+  .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
   .optional();
 
 /** The nested per-attempt shape used by the "rich" JSON record format. */

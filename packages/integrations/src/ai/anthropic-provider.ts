@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import type {
   AIModelProvider,
   StructuredGenerationRequest,
@@ -40,9 +40,12 @@ export class AnthropicProvider implements AIModelProvider {
   ): Promise<StructuredGenerationResult<T>> {
     const startedAt = Date.now();
 
-    const inputSchema = zodToJsonSchema(request.schema, {
-      $refStrategy: "none",
-    }) as Record<string, unknown>;
+    // `io: "input"`: the model's tool call is what `schema.parse` receives,
+    // so fields with defaults are optional rather than required.
+    const inputSchema = z.toJSONSchema(request.schema, { io: "input" }) as Record<
+      string,
+      unknown
+    >;
     delete inputSchema.$schema;
 
     const response = await this.client.messages.create({
@@ -55,7 +58,7 @@ export class AnthropicProvider implements AIModelProvider {
           name: request.schemaName,
           description: request.schemaDescription,
           // The SDK requires its own narrow `Tool.InputSchema` shape (a `type: "object"`
-          // literal); `zod-to-json-schema` gives us a structurally-equivalent plain object.
+          // literal); `z.toJSONSchema` gives us a structurally-equivalent plain object.
           input_schema: inputSchema as unknown as Anthropic.Tool.InputSchema,
         },
       ],

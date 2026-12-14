@@ -24,6 +24,6 @@ export const detectionResultSchema = z.object({
   actionable: z.boolean(),
   reason: z.string().min(1),
   severity: detectionSeveritySchema,
-  metadata: z.record(z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
 });
 export type DetectionResult = z.infer<typeof detectionResultSchema>;
