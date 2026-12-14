@@ -27,7 +27,7 @@ export function agentCommand(): Command {
     )
     .option(
       "-t, --transaction <id>",
-      "transaction id to run the stage against (required for --stage diagnosis|strategy)",
+      "transaction id to run the stage against (required)",
     )
     .option(
       "-f, --file <path>",
