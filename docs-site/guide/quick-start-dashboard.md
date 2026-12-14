@@ -135,29 +135,7 @@ pnpm evaluate:pipeline # Pipeline evaluation against ground truth
 
 ## Production Deployment
 
-### Vercel (Recommended)
-
-1. Push to GitHub
-2. Import in Vercel
-3. Set environment variables:
-   - `AUTH_SECRET` (required)
-   - `AUTH_TRUST_HOST=true`
-   - `DATABASE_URL` (PostgreSQL recommended for production)
-   - `AI_API_KEY`, `AI_MODEL` (optional, for LLM stages)
-4. Deploy
-
-### Docker
-
-```dockerfile
-# Build
-docker build -t recoverai-dashboard ./apps/web
-
-# Run
-docker run -p 3000:3000 \
-  -e AUTH_SECRET=... \
-  -e DATABASE_URL=... \
-  recoverai-dashboard
-```
+The dashboard stores its data in a SQLite file, so run it on a server where that file persists. Vercel works for demos, but data there doesn't survive instance restarts. See [Deployment](/dashboard/deployment).
 
 ## Configuration
 
@@ -165,10 +143,10 @@ docker run -p 3000:3000 \
 |----------|----------|-------------|
 | `AUTH_SECRET` | Yes | 32+ byte secret for Auth.js |
 | `AUTH_TRUST_HOST` | Production | Trust host header in production |
-| `DATABASE_URL` | Production | PostgreSQL connection string |
+| `DATABASE_URL` | Production | SQLite file path as a `file:` URL |
 | `AI_API_KEY` | No | Anthropic API key for LLM stages |
 | `AI_MODEL` | No | Model name (e.g., `claude-3-5-sonnet-20241022`) |
-| `DEMO_USER_PASSWORD` | No | Override demo password in production |
+| `DEMO_USER_PASSWORD` | No | Demo login password. In production, demo logins exist only when this is set. |
 
 ## Security Notes
 

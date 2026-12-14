@@ -107,8 +107,8 @@ Expected output includes:
 |------|-------|
 | Run the full pipeline on a transaction | [Quick Start CLI](/guide/quick-start-cli) |
 | Understand the six-stage pipeline | [The Pipeline](/guide/pipeline) |
-| Set up live recovery with Razorpay/SMTP | [Live Recovery Setup](/guides/live-recovery-setup) |
-| Use your own payment data | [Analyzing Your Payments](/guides/analyzing-payments) |
+| Set up live recovery with Razorpay/SMTP | [Live Recovery Setup](/cli/live-recovery) |
+| Use your own payment data | [Ingesting Your Data](/cli/commands/ingest) |
 | Run evaluations against ground truth | [Running Evaluations](/guides/evaluations) |
 
 ## Common Issues

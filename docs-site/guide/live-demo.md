@@ -85,17 +85,6 @@ pnpm dev:web
 
 Then open http://localhost:3000 with the same credentials.
 
-## Screenshots
-
-### Dashboard Overview
-![Dashboard Overview](/screenshots/dashboard-overview.png)
-
-### Pipeline Diagnosis
-![Pipeline Diagnosis](/screenshots/pipeline-diagnosis.png)
-
-### Demo Page
-![Demo Page](/screenshots/demo-page.png)
-
 ## Share the Demo
 
 ```
@@ -112,4 +101,4 @@ Perfect for:
 
 - [Quick Start CLI](/guide/quick-start-cli) — Run analysis from terminal
 - [Getting Started](/guide/getting-started) — Full local setup
-- [Live Recovery Setup](/guides/live-recovery-setup) — Enable real payments
+- [Live Recovery Setup](/cli/live-recovery) — Enable real payments

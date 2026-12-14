@@ -149,7 +149,7 @@ npx recoverai pipeline run --file data/demo/scenarios.json
 
 ## What's Next?
 
-- [Live Recovery Setup](/guides/live-recovery-setup) — Enable real Razorpay/SMTP execution
+- [Live Recovery Setup](/cli/live-recovery) — Enable real Razorpay/SMTP execution
 - [Configuration](/cli/configuration) — Environment variables and settings
 - [Commands Reference](/cli/commands) — All CLI commands with examples
 - [JSON Output](/cli/json-output) — Integrate with your own tools

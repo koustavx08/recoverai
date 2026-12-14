@@ -104,32 +104,7 @@ apps/web/
 
 ## Deployment
 
-### Vercel (Recommended)
-
-1. Push to GitHub
-2. Import in Vercel
-3. Set environment variables:
-   ```bash
-   AUTH_SECRET=...
-   AUTH_TRUST_HOST=true
-   DATABASE_URL=postgresql://...
-   AI_API_KEY=...  # Optional
-   AI_MODEL=...
-   ```
-4. Deploy
-
-### Docker
-
-```dockerfile
-FROM node:22-alpine
-WORKDIR /app
-COPY package*.json pnpm-lock.yaml ./
-RUN npm install -g pnpm && pnpm install --prod
-COPY . .
-RUN pnpm build
-EXPOSE 3000
-CMD ["pnpm", "start"]
-```
+Run it on your own server for real use; the database is a SQLite file that must persist. Vercel works for demos, but data there doesn't survive instance restarts. See [Deployment](/dashboard/deployment).
 
 ## Development
 

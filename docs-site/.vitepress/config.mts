@@ -111,8 +111,8 @@ export default defineConfig({
         {
           text: 'Guides & Tutorials',
           items: [
-            { text: 'Analyzing Your Payment Data', link: '/guides/analyzing-payments' },
-            { text: 'Setting Up Live Recovery', link: '/guides/live-recovery-setup' },
+            { text: 'Analyzing Your Payment Data', link: '/cli/commands/ingest' },
+            { text: 'Setting Up Live Recovery', link: '/cli/live-recovery' },
             { text: 'Customizing the Pipeline', link: '/guides/customizing-pipeline' },
             { text: 'Running Evaluations', link: '/guides/evaluations' },
             { text: 'Generating Test Data', link: '/guides/generating-data' },
@@ -176,4 +176,9 @@ export default defineConfig({
       include: ['vue'],
     },
   },
+
+  // Ignore dead links for development references
+  ignoreDeadLinks: [
+    /^http:\/\/localhost:/,
+  ],
 })
